@@ -55,6 +55,15 @@ class InvoiceXmlBuilderTest {
         return nodes.getLength() > 0 ? (Element) nodes.item(0) : null;
     }
 
+    private static void validateAgainstXsd(String xml) throws SAXException, IOException {
+        var schemaFactory = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);
+        var xsdUrl = InvoiceXmlBuilderTest.class.getResource("/xsd/sri/factura_V2.1.0.xsd");
+        assertNotNull(xsdUrl, "XSD file must be on classpath");
+        var schema = schemaFactory.newSchema(xsdUrl);
+        var validator = schema.newValidator();
+        validator.validate(new StreamSource(new StringReader(xml)));
+    }
+
     // ── Tests de estructura general ──
 
     @Nested
@@ -501,15 +510,6 @@ class InvoiceXmlBuilderTest {
             var xml = InvoiceXmlBuilder.build(InvoiceDataFixtures.minimalInvoice());
             assertDoesNotThrow(() -> validateAgainstXsd(xml));
         }
-
-        private void validateAgainstXsd(String xml) throws SAXException, IOException {
-            var schemaFactory = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);
-            var xsdUrl = getClass().getResource("/xsd/sri/factura_V2.1.0.xsd");
-            assertNotNull(xsdUrl, "XSD file must be on classpath");
-            var schema = schemaFactory.newSchema(xsdUrl);
-            var validator = schema.newValidator();
-            validator.validate(new StreamSource(new StringReader(xml)));
-        }
     }
 
     // ── Tests de constantes ──
@@ -587,6 +587,40 @@ class InvoiceXmlBuilderTest {
         void codDoc() {
             var xml = InvoiceXmlBuilder.build(InvoiceDataFixtures.simpleInvoice());
             assertTrue(xml.contains("<codDoc>01</codDoc>"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Receptor extranjero (identificación del exterior 08)")
+    class ForeignRecipient {
+
+        @Test
+        @DisplayName("emite tipoIdentificacionComprador 08 con el documento del país de residencia")
+        void foreignIdentification() throws Exception {
+            var xml = InvoiceXmlBuilder.build(InvoiceDataFixtures.foreignRecipientInvoice());
+            var doc = parseXml(xml);
+
+            assertEquals("08", getTextContent(doc, "tipoIdentificacionComprador"));
+            assertEquals("12345678", getTextContent(doc, "identificacionComprador"));
+            assertEquals("JUAN PEREZ QUISPE", getTextContent(doc, "razonSocialComprador"));
+        }
+
+        @Test
+        @DisplayName("el XML con receptor 08 pasa la validación XSD del SRI")
+        void foreignIdentificationValidAgainstXsd() throws Exception {
+            var xml = InvoiceXmlBuilder.build(InvoiceDataFixtures.foreignRecipientInvoice());
+
+            validateAgainstXsd(xml);
+        }
+
+        @Test
+        @DisplayName("mantiene el IVA distinto de cero en venta local a extranjero")
+        void keepsVatForLocalSale() throws Exception {
+            var xml = InvoiceXmlBuilder.build(InvoiceDataFixtures.foreignRecipientInvoice());
+            var doc = parseXml(xml);
+
+            assertEquals("57.50", getTextContent(doc, "importeTotal"));
+            assertEquals("7.50", getTextContent(doc, "valor"));
         }
     }
 }

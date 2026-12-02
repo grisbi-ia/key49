@@ -49,6 +49,15 @@ final class InvoiceDataFixtures {
         );
     }
 
+    static InvoiceData.Recipient foreignRecipient() {
+        return new InvoiceData.Recipient(
+                "08",                   // identificación del exterior
+                "12345678",             // DNI de Perú (RENIEC)
+                "JUAN PEREZ QUISPE",
+                null
+        );
+    }
+
     static InvoiceData.Item singleItemWithVat15() {
         return new InvoiceData.Item(
                 "PROD-001",
@@ -128,6 +137,29 @@ final class InvoiceDataFixtures {
                     put("Email", "contabilidad@cliente.com");
                     put("Teléfono", "0991234567");
                 }}
+        );
+    }
+
+    static InvoiceData foreignRecipientInvoice() {
+        var today = LocalDate.now(Key49Constants.EC_ZONE);
+        var base = simpleInvoice();
+        return new InvoiceData(
+                base.taxpayer(),
+                base.accessKey(),
+                base.establishment(),
+                base.issuePoint(),
+                base.sequenceNumber(),
+                today,
+                foreignRecipient(),
+                base.items(),
+                base.totalTaxes(),
+                base.payments(),
+                base.subtotalBeforeTax(),
+                base.totalDiscount(),
+                base.tip(),
+                base.totalAmount(),
+                base.currency(),
+                base.additionalInfo()
         );
     }
 

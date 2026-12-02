@@ -9,7 +9,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 class IdentificationTypeTest {
 
     @ParameterizedTest
-    @CsvSource({"04, RUC", "05, CEDULA", "06, PASSPORT", "07, FINAL_CONSUMER"})
+    @CsvSource({"04, RUC", "05, CEDULA", "06, PASSPORT", "07, FINAL_CONSUMER", "08, FOREIGN"})
     void shouldResolveFromSriCode(String code, IdentificationType expected) {
         assertEquals(expected, IdentificationType.fromSriCode(code));
     }
@@ -20,6 +20,12 @@ class IdentificationTypeTest {
         assertEquals(10, IdentificationType.CEDULA.length());
         assertEquals(-1, IdentificationType.PASSPORT.length());
         assertEquals(13, IdentificationType.FINAL_CONSUMER.length());
+        assertEquals(-1, IdentificationType.FOREIGN.length());
+    }
+
+    @Test
+    void foreignIdentificationUsesSriCode08() {
+        assertEquals("08", IdentificationType.FOREIGN.sriCode());
     }
 
     @Test

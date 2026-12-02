@@ -69,7 +69,8 @@ public final class SriValidator {
     /**
      * Valida un identificador según su tipo SRI.
      *
-     * @param idType código SRI del tipo de identificación ("04"=RUC, "05"=cédula, "06"=pasaporte, "07"=consumidor final)
+     * @param idType código SRI del tipo de identificación ("04"=RUC, "05"=cédula,
+     *               "06"=pasaporte, "07"=consumidor final, "08"=identificación del exterior)
      * @param id     el valor del identificador
      */
     public static boolean isValidIdentification(String idType, String id) {
@@ -81,8 +82,29 @@ public final class SriValidator {
             case "05" -> isValidCedula(id);
             case "06" -> id.length() >= 3 && id.length() <= 20;
             case "07" -> "9999999999999".equals(id);
+            case "08" -> isValidForeignIdentification(id);
             default -> false;
         };
+    }
+
+    /**
+     * Valida una identificación del exterior (código SRI {@code 08}).
+     *
+     * <p>La ficha técnica del SRI (Tabla 6) la define como el número de
+     * identificación otorgado por la administración tributaria del país de
+     * residencia fiscal del comprador. El SRI <b>no</b> impone un formato ni
+     * valida el contenido: el XSD de factura solo exige hasta 20 caracteres
+     * ({@code maxLength=20}, {@code pattern=[^\n]*}). Por eso aquí se acepta
+     * cualquier documento oficial del exterior —RUC peruano (SUNAT), DNI de
+     * Perú (RENIEC), CPF de Brasil, etc.— y solo se descartan los valores que el
+     * SRI rechazaría al validar el XML: vacíos, con caracteres de control o de
+     * más de 20 caracteres.</p>
+     */
+    public static boolean isValidForeignIdentification(String id) {
+        return id != null
+                && !id.isBlank()
+                && id.length() <= 20
+                && id.chars().noneMatch(Character::isISOControl);
     }
 
     /**

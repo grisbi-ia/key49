@@ -125,12 +125,18 @@ Si se envía el mismo key, se retorna el resultado original sin reprocesar. Si e
 
 ### Tipos de identificación (`id_type`)
 
-| Código | Tipo            | Longitud |
-| ------ | --------------- | -------- |
-| `04`   | RUC             | 13 díg.  |
-| `05`   | Cédula          | 10 díg.  |
-| `06`   | Pasaporte       | 3-20 car.|
-| `07`   | Consumidor final| 13 díg.  |
+| Código | Tipo                      | Longitud |
+| ------ | ------------------------- | -------- |
+| `04`   | RUC                       | 13 díg.  |
+| `05`   | Cédula                    | 10 díg.  |
+| `06`   | Pasaporte                 | 3-20 car.|
+| `07`   | Consumidor final          | 13 díg.  |
+| `08`   | Identificación del exterior| 1-20 car.|
+
+> `08` se usa cuando el receptor no es residente fiscal en Ecuador y se lo
+> identifica con un documento de su país (RUC extranjero, DNI/RENIEC de Perú,
+> CPF de Brasil, etc.). El SRI no valida el contenido: solo la longitud máxima
+> de 20 caracteres. Si el comprador tiene pasaporte, `06` también es válido.
 
 ### Tipos de impuesto (`code`)
 
@@ -265,7 +271,7 @@ curl -s -X POST http://localhost:8080/v1/invoices \
 | `issue_date`                 | date `YYYY-MM-DD`| ✓  | Fecha de emisión (debe ser hoy en EC)          |
 | `access_key`                 | string          |     | Clave de acceso de 49 dígitos (opcional). Si se envía, Key49 la valida y la usa; si no, la genera automáticamente. |
 | `recipient.id_type`          | string          | ✓   | Código tipo identificación (ver catálogo)      |
-| `recipient.id`               | string          | ✓   | RUC, cédula o pasaporte del receptor           |
+| `recipient.id`               | string          | ✓   | RUC, cédula, pasaporte o identificación del exterior del receptor |
 | `recipient.name`             | string          | ✓   | Razón social o nombre del receptor             |
 | `recipient.address`          | string          |     | Dirección del receptor                         |
 | `recipient.email`            | string          |     | Email para envío del RIDE                      |

@@ -334,6 +334,32 @@ class InvoiceServiceTest {
 
             assertDoesNotThrow(() -> service.validateCreateRequest(req));
         }
+
+        @Test
+        void foreignIdentification_validatesCorrectly() {
+            // Venta local a persona extranjera identificada con DNI de Perú (RENIEC)
+            var recipient = new RecipientRequest("08", "12345678", "JUAN PEREZ QUISPE", null, "juan@test.com", null);
+            var req = new CreateInvoiceRequest(
+                    "001", "001", "000000042",
+                    LocalDate.now(Key49Constants.EC_ZONE),
+                    null,
+                    recipient, List.of(validItem()), List.of(validPayment()), null);
+
+            assertDoesNotThrow(() -> service.validateCreateRequest(req));
+        }
+
+        @Test
+        void foreignIdentificationTooLong_fails() {
+            var recipient = new RecipientRequest("08", "123456789012345678901", "JUAN PEREZ QUISPE", null, null, null);
+            var req = new CreateInvoiceRequest(
+                    "001", "001", "000000042",
+                    LocalDate.now(Key49Constants.EC_ZONE),
+                    null,
+                    recipient, List.of(validItem()), List.of(validPayment()), null);
+
+            var ex = assertThrows(BusinessException.class, () -> service.validateCreateRequest(req));
+            assertTrue(ex.details().stream().anyMatch(d -> d.field().contains("recipient.id")));
+        }
     }
 
     // ── Total Computation Tests ──

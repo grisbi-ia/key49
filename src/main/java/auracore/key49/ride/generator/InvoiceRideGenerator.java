@@ -463,6 +463,7 @@ public final class InvoiceRideGenerator {
             case "05" -> "CÉDULA";
             case "06" -> "PASAPORTE";
             case "07" -> "CONSUMIDOR FINAL";
+            case "08" -> "IDENTIFICACIÓN DEL EXTERIOR";
             default -> code;
         };
     }

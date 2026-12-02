@@ -299,7 +299,7 @@ Los catálogos del SRI se modelan como **enums Java** en el paquete `core`, NO c
 | `TaxType`            | Código de impuesto     | `IVA("2")`, `ICE("3")`, `IRBPNR("5")`                                 |
 | `VatRate`            | Porcentaje IVA         | `ZERO("0", 0)`, `TWELVE("2", 12)`, `FIFTEEN("4", 15)`                 |
 | `PaymentMethod`      | Forma de pago SRI      | `CASH("01")`, `WIRE_TRANSFER("20")`, `CREDIT_CARD("19")`              |
-| `IdentificationType` | Tipo de identificación | `RUC("04")`, `CEDULA("05")`, `PASSPORT("06")`, `FINAL_CONSUMER("07")` |
+| `IdentificationType` | Tipo de identificación | `RUC("04")`, `CEDULA("05")`, `PASSPORT("06")`, `FINAL_CONSUMER("07")`, `FOREIGN("08")` |
 | `SriEnvironment`     | Ambiente SRI           | `TEST("1")`, `PRODUCTION("2")`                                        |
 
 ### Patrón para enums con código SRI
@@ -309,7 +309,8 @@ public enum IdentificationType {
     RUC("04", 13),
     CEDULA("05", 10),
     PASSPORT("06", -1),      // longitud variable
-    FINAL_CONSUMER("07", 13);
+    FINAL_CONSUMER("07", 13),
+    FOREIGN("08", -1);       // identificación del exterior, longitud variable
 
     private final String sriCode;
     private final int length; // -1 = variable
@@ -347,11 +348,12 @@ Validar en la capa API (resource/filter) antes de que el request llegue a servic
 | RUC                 | `^\d{13}$`    | 13 dígitos, termina en `001`. **No se aplica módulo 11** ni se infiere el tipo por el tercer dígito |
 | Cédula              | `^\d{10}$`    | 10 dígitos, provincia 01-24 o 30, tercer dígito 0-6 (6 = naturalizado/refugiado) y dígito verificador módulo 10 |
 | Pasaporte           | `.{3,20}`     | 3 a 20 caracteres alfanuméricos              |
+| Identificación del exterior | 1-20 car. | Cualquier documento del país de residencia (DNI de Perú, RUC extranjero, CPF, etc.). Sin caracteres de control, máximo 20 caracteres (límite del XSD) |
 | `issue_date`        | `yyyy-MM-dd`  | Debe ser la fecha actual (America/Guayaquil) |
 | `tax.code`          | `1-5`         | Debe existir en enum `TaxType`               |
 | `tax.rate_code`     | Catálogo SRI  | Debe existir en enum `VatRate`               |
 | `payment_method`    | `01-20`       | Debe existir en enum `PaymentMethod`         |
-| `recipient.id_type` | `04,05,06,07` | Debe existir en enum `IdentificationType`    |
+| `recipient.id_type` | `04,05,06,07,08` | Debe existir en enum `IdentificationType`  |
 
 ### Validación de RUC (estructura, sin módulo 11)
 

@@ -155,8 +155,23 @@ class SriValidatorTest {
         }
 
         @Test
+        void shouldValidateForeignIdentificationByType() {
+            // Documento oficial del exterior: DNI de Perú (RENIEC)
+            assertTrue(SriValidator.isValidIdentification("08", "12345678"));
+            // RUC peruano (SUNAT) y documentos alfanuméricos
+            assertTrue(SriValidator.isValidIdentification("08", "20123456789"));
+            assertTrue(SriValidator.isValidIdentification("08", "CPF123456789"));
+            // Límite del XSD: 20 caracteres
+            assertTrue(SriValidator.isValidIdentification("08", "12345678901234567890"));
+            assertFalse(SriValidator.isValidIdentification("08", "123456789012345678901")); // 21
+            assertFalse(SriValidator.isValidIdentification("08", "   "));
+            assertFalse(SriValidator.isValidIdentification("08", "12345678\n"));
+        }
+
+        @Test
         void shouldRejectUnknownIdType() {
-            assertFalse(SriValidator.isValidIdentification("08", "1234567890"));
+            assertFalse(SriValidator.isValidIdentification("09", "1234567890"));
+            assertFalse(SriValidator.isValidIdentification("00", "1234567890"));
         }
 
         @Test

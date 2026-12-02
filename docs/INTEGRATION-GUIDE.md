@@ -91,8 +91,8 @@ curl -s -X POST https://key49.apx5.com/v1/invoices \
 | `sequence_number` | string `\d{9}` | ✓ | Secuencial (9 dígitos, rellena con ceros a la izq) |
 | `issue_date` | `YYYY-MM-DD` | ✓ | Fecha de emisión (debe ser HOY en zona Ecuador) |
 | `access_key` | string `\d{49}` | | Clave de acceso de 49 dígitos pre-generada por el cliente (ej: POS que imprime ticket). Si se envía y es válida, Key49 la usa tal cual. Si es inválida o no coincide con los datos del request, Key49 la regenera automáticamente. |
-| `recipient.id_type` | string | ✓ | `04`=RUC, `05`=Cédula, `06`=Pasaporte, `07`=Consumidor Final |
-| `recipient.id` | string | ✓ | RUC (13 dígitos) o cédula (10 dígitos) |
+| `recipient.id_type` | string | ✓ | `04`=RUC, `05`=Cédula, `06`=Pasaporte, `07`=Consumidor Final, `08`=Identificación del Exterior |
+| `recipient.id` | string | ✓ | RUC (13 dígitos), cédula (10 dígitos), pasaporte o documento del exterior (hasta 20 caracteres) |
 | `recipient.name` | string | ✓ | Razón social o nombre |
 | `recipient.address` | string | | Dirección |
 | `recipient.email` | string | | Email para envío del PDF |
@@ -159,6 +159,13 @@ curl -s -X POST https://key49.apx5.com/v1/invoices \
 | `05` | Cédula | 10 |
 | `06` | Pasaporte | 3-20 |
 | `07` | Consumidor Final | 13 (todo nueves: `9999999999999`) |
+| `08` | Identificación del Exterior | 1-20 |
+
+> `08` aplica cuando el comprador no es residente fiscal en Ecuador y se lo
+> identifica con un documento de su país de residencia (RUC extranjero, DNI de
+> Perú, CPF de Brasil, etc.). El SRI no valida el contenido, solo la longitud
+> máxima de 20 caracteres. La venta puede ser local y llevar IVA distinto de
+> cero: `08` no implica exportación.
 
 **Tarifas IVA (`rate_code`):**
 | Código | Tarifa |

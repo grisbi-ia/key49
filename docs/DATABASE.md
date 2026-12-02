@@ -163,7 +163,7 @@ CREATE TABLE documents (
     request_origin      VARCHAR(10) NOT NULL DEFAULT 'JSON', -- JSON | XML_RAW
 
     -- Recipient data
-    recipient_id_type   VARCHAR(2) NOT NULL,      -- 04=RUC, 05=cédula, 06=passport, 07=final consumer
+    recipient_id_type   VARCHAR(2) NOT NULL,      -- 04=RUC, 05=cédula, 06=passport, 07=final consumer, 08=foreign id
     recipient_id        VARCHAR(20) NOT NULL,
     recipient_name      VARCHAR(300) NOT NULL,
     recipient_email     VARCHAR(500),            -- multiple separated by ;

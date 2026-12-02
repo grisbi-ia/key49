@@ -220,6 +220,13 @@ POST /v1/invoices
 | `email`   | string | No        | Email para notificación                                              |
 | `phone`   | string | No        | Teléfono                                                             |
 
+> **Receptor extranjero (`id_type = "08"`)**: cuando el comprador no es
+> residente fiscal en Ecuador —por ejemplo una persona de Perú identificada con
+> DNI— se envía `08` con el número de documento de su país. El SRI no valida el
+> contenido: se acepta cualquier documento de 1 a 20 caracteres (RUC extranjero,
+> DNI/RENIEC, CPF, etc.). `08` **no** implica exportación ni tarifa 0%: una
+> venta local a un extranjero lleva el IVA que corresponda.
+
 **items[]:**
 
 | Campo             | Tipo   | Requerido | Descripción                   |
@@ -639,7 +646,7 @@ En lugar de `recipient`, se usa **`supplier`** (datos del proveedor informal).
 
 | Campo     | Tipo   | Requerido | Descripción                                                                               |
 | --------- | ------ | --------- | ----------------------------------------------------------------------------------------- |
-| `id_type` | string | Sí        | `"04"` RUC, `"05"` cédula, `"06"` pasaporte, `"07"` consumidor final, `"08"` id. exterior |
+| `id_type` | string | Sí        | `"04"` RUC, `"05"` cédula, `"06"` pasaporte, `"07"` consumidor final, `"08"` identificación del exterior |
 | `id`      | string | Sí        | Número de identificación                                                                  |
 | `name`    | string | Sí        | Nombre del proveedor                                                                      |
 | `address` | string | No        | Dirección                                                                                 |
