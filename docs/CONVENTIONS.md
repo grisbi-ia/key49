@@ -354,6 +354,7 @@ Validar en la capa API (resource/filter) antes de que el request llegue a servic
 | `tax.rate_code`     | Catálogo SRI  | Debe existir en enum `VatRate`               |
 | `payment_method`    | `01-20`       | Debe existir en enum `PaymentMethod`         |
 | `recipient.id_type` | `04,05,06,07,08` | Debe existir en enum `IdentificationType`  |
+| `license_plate`     | `^[A-Za-z0-9-]{1,20}$` | Opcional. Obligatoria en facturas de combustibles (ANEXO 12). Sin espacios |
 
 ### Validación de RUC (estructura, sin módulo 11)
 

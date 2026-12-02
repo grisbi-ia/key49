@@ -591,6 +591,50 @@ class InvoiceXmlBuilderTest {
     }
 
     @Nested
+    @DisplayName("Placa de vehículo (facturas de combustibles — ANEXO 12)")
+    class LicensePlate {
+
+        @Test
+        @DisplayName("emite <placa> entre <moneda> y <pagos>")
+        void plateIsEmittedBetweenCurrencyAndPayments() {
+            var xml = InvoiceXmlBuilder.build(InvoiceDataFixtures.fuelInvoiceWithPlate());
+
+            assertTrue(xml.contains("<placa>ABJ7890</placa>"));
+            int currency = xml.indexOf("<moneda>");
+            int plate = xml.indexOf("<placa>");
+            int payments = xml.indexOf("<pagos>");
+            assertTrue(currency > -1 && plate > -1 && payments > -1, "tags should exist");
+            assertTrue(currency < plate, "<placa> debe ir después de <moneda>");
+            assertTrue(plate < payments, "<placa> debe ir antes de <pagos>");
+        }
+
+        @Test
+        @DisplayName("la factura con placa pasa la validación XSD del SRI")
+        void plateInvoiceIsXsdValid() throws Exception {
+            var xml = InvoiceXmlBuilder.build(InvoiceDataFixtures.fuelInvoiceWithPlate());
+            validateAgainstXsd(xml);
+        }
+
+        @Test
+        @DisplayName("sin placa no se emite el tag <placa> (compatibilidad con clientes actuales)")
+        void noPlateTagWhenNotProvided() throws Exception {
+            var xml = InvoiceXmlBuilder.build(InvoiceDataFixtures.simpleInvoice());
+
+            assertFalse(xml.contains("<placa>"));
+            validateAgainstXsd(xml);
+        }
+
+        @Test
+        @DisplayName("la placa enviada como campo adicional no genera el tag estructural")
+        void plateAsAdditionalInfoDoesNotEmitStructuralTag() {
+            var xml = InvoiceXmlBuilder.build(InvoiceDataFixtures.invoiceWithPlateAsAdditionalInfo());
+
+            assertFalse(xml.contains("<placa>"), "no se debe inventar el tag desde infoAdicional");
+            assertTrue(xml.contains("<campoAdicional nombre=\"placa\">ABJ7890</campoAdicional>"));
+        }
+    }
+
+    @Nested
     @DisplayName("Receptor extranjero (identificación del exterior 08)")
     class ForeignRecipient {
 

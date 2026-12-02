@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -658,6 +659,62 @@ class InvoiceEndToEndTest {
     }
 
     // ── Helpers ──
+    // ── 26. Factura de combustibles con placa ──
+    @Test
+    @Order(26)
+    void shouldCreateFuelInvoice_withLicensePlate() throws SQLException {
+        var body = buildValidInvoiceRequest("000000200");
+        body.put("recipient", Map.of(
+                "id_type", "08",
+                "id", "12345678",
+                "name", "JUAN PEREZ QUISPE"));
+        body.put("license_plate", "ABJ7890");
+
+        var documentId = RestAssured.given()
+                .header("Authorization", authHeader())
+                .header("X-Idempotency-Key", "idem-e2e-plate-001")
+                .contentType(ContentType.JSON)
+                .body(body)
+                .when()
+                .post("/v1/invoices")
+                .then()
+                .statusCode(202)
+                .body("data.recipient.id", equalTo("12345678"))
+                .extract()
+                .<String>path("data.id");
+
+        // El campo viaja al payload persistido, del que se reconstruye el XML al firmar
+        try (var conn = dataSource.getConnection();
+                var ps = conn.prepareStatement(
+                        "SELECT request_payload->>'license_plate' FROM " + TENANT_SCHEMA
+                                + ".documents WHERE document_id = ?::uuid")) {
+            ps.setString(1, documentId);
+            try (var rs = ps.executeQuery()) {
+                assertTrue(rs.next(), "document should be persisted");
+                assertEquals("ABJ7890", rs.getString(1));
+            }
+        }
+    }
+
+    // ── 27. Placa con espacio rechazada ──
+    @Test
+    @Order(27)
+    void shouldRejectLicensePlateWithSpace() {
+        var body = buildValidInvoiceRequest("000000201");
+        body.put("license_plate", "ABC 1234");
+
+        RestAssured.given()
+                .header("Authorization", authHeader())
+                .contentType(ContentType.JSON)
+                .body(body)
+                .when()
+                .post("/v1/invoices")
+                .then()
+                .statusCode(400)
+                .body("error.code", equalTo("VALIDATION_ERROR"))
+                .body("error.details.field", hasItem("license_plate"));
+    }
+
     private Map<String, Object> buildValidInvoiceRequest(String sequenceNumber) {
         var recipient = Map.of(
                 "id_type", "04",

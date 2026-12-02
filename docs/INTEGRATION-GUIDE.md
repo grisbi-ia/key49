@@ -76,11 +76,16 @@ curl -s -X POST https://key49.apx5.com/v1/invoices \
         "time_unit": "days"
       }
     ],
+    "license_plate": "ABJ7890",
     "additional_info": {
       "Orden de compra": "OC-2026-0042"
     }
   }'
 ```
+
+> `license_plate` es opcional. Solo es obligatorio para facturas de combustibles;
+> en una factura de servicios o bienes distintos se puede omitir y el XML no
+> incluye el tag `<placa>`.
 
 ### Campos del request
 
@@ -111,9 +116,8 @@ curl -s -X POST https://key49.apx5.com/v1/invoices \
 | `payments[].total` | decimal | ✓ | Monto total de este pago (con IVA) |
 | `payments[].term` | integer | | Plazo (0 = contado) |
 | `payments[].time_unit` | string | | `days` o `months` |
-| `additional_info` | object | | Info extra (clave-valor) |
-
-### Catálogos rápidos
+| `license_plate` | string `^[A-Za-z0-9-]{1,20}$` | | **Placa del vehículo.** Obligatoria en facturas de venta de combustibles (ANEXO 12 de la ficha técnica del SRI). Se emite como `<placa>` en el XML, entre `<moneda>` y `<pagos>`, y se imprime en el RIDE. Opcional para el resto de facturas: si no se envía, el XML sale **exactamente igual** que antes. |
+| `additional_info` | object | | Info extra (clave-valor, máx. 15 campos de 300 caracteres). **No** sustituye a `license_plate`. |
 
 ### Clave de acceso pre-generada (POS / impresión de ticket)
 
@@ -152,27 +156,49 @@ curl -s -X POST https://key49.apx5.com/v1/invoices \
 > del request (`establishment`, `issue_point`, `sequence_number`, `issue_date`,
 > ambiente SRI y RUC del tenant).
 
-**Tipos de identificación (`id_type`):**
-| Código | Tipo | Longitud |
-|--------|------|----------|
-| `04` | RUC | 13 |
-| `05` | Cédula | 10 |
-| `06` | Pasaporte | 3-20 |
-| `07` | Consumidor Final | 13 (todo nueves: `9999999999999`) |
-| `08` | Identificación del Exterior | 1-20 |
+### Catálogos de referencia
 
-> `08` aplica cuando el comprador no es residente fiscal en Ecuador y se lo
-> identifica con un documento de su país de residencia (RUC extranjero, DNI de
-> Perú, CPF de Brasil, etc.). El SRI no valida el contenido, solo la longitud
-> máxima de 20 caracteres. La venta puede ser local y llevar IVA distinto de
-> cero: `08` no implica exportación.
+**Tipos de identificación (`id_type`):**
+| Código | Tipo | Longitud | Cuándo usarlo |
+|--------|------|----------|----------------|
+| `04` | RUC | 13 | Contribuyente ecuatoriano (persona natural o sociedad) |
+| `05` | Cédula | 10 | Persona natural ecuatoriana |
+| `06` | Pasaporte | 3-20 | **Persona natural extranjera con pasaporte**, de cualquier país |
+| `07` | Consumidor Final | 13 (todo nueves: `9999999999999`) | Venta sin identificación del comprador; la factura no puede anularse |
+| `08` | Identificación del Exterior | 1-20 | Comprador no residente fiscal en Ecuador identificado con `RUC/tax ID` de su país, o con su documento nacional cuando **no** usa pasaporte (DNI de Perú, CPF de Brasil, etc.) |
+
+**Regla de decisión para compradores extranjeros:**
+
+| Documento que entrega el cliente | `id_type` | `id` |
+|---|---|---|
+| Pasaporte | `06` | Número de pasaporte tal cual (`AB123456`) |
+| RUC / tax ID del exterior (ej. RUC peruano de SUNAT) | `08` | Número del documento (`20123456789`) |
+| Documento nacional extranjero sin pasaporte (DNI de Perú/RENIEC, CPF) | `08` | Número del documento (`12345678`) |
+| Empresa extranjera | `08` | Su identificación tributaria |
+| No entrega documento | `07` | `9999999999999` |
+
+> `08` **no** implica exportación ni tarifa 0%: es un tipo de identificación. Una
+> venta local a un extranjero (por ejemplo combustible) lleva el IVA que corresponda.
+> El SRI no valida el contenido del identificador, solo la longitud máxima de 20
+> caracteres, por lo que **el número de contrato, la orden de compra o un ID interno
+> NO son identificaciones válidas**: van en `additional_info`.
+>
+> El pasaporte tiene su propio código (`06`) y **no** debe enviarse como `08`.
+
+> ⚠️ **Consistencia**: un mismo cliente debe usar siempre el mismo `id_type` y el
+> mismo `id`. Si después necesitas emitir una nota de crédito, el receptor debe
+> coincidir con el de la factura original.
 
 **Tarifas IVA (`rate_code`):**
 | Código | Tarifa |
 |--------|--------|
 | `0` | 0% |
 | `2` | 12% |
+| `3` | 14% |
 | `4` | 15% |
+| `6` | No objeto de impuesto |
+| `7` | Exento de IVA |
+| `8` | 5% (diferenciada) |
 
 ---
 
@@ -285,6 +311,11 @@ curl -s https://key49.apx5.com/v1/invoices/d290f1ee.../ride \
         "field": "recipient.id",
         "message": "RUC debe tener 13 dígitos",
         "code": "INVALID_FORMAT"
+      },
+      {
+        "field": "license_plate",
+        "message": "Must be 1 to 20 alphanumeric characters without spaces",
+        "code": "INVALID_LICENSE_PLATE"
       }
     ]
   }
@@ -363,6 +394,65 @@ La combinación `establishment + issue_point + sequence_number` debe ser única.
 
 ### ⚠️ Consumidor Final
 Si `id_type = "07"`, el `id` debe ser `9999999999999` (13 dígitos, todo nueves). Estas facturas no pueden anularse.
+
+### ⚠️ Facturas de combustibles — `license_plate`
+La ficha técnica del SRI (**ANEXO 12**) exige el tag `<placa>` en el XML de toda
+factura de venta de **combustibles líquidos derivados de hidrocarburos (CLDH) y
+biocombustibles**, ubicado entre `<moneda>` y `<pagos>`. Envíalo en el campo
+`license_plate` (1 a 20 caracteres alfanuméricos, **sin espacios**):
+
+```json
+"license_plate": "ABJ7890"
+```
+
+Formatos válidos (Tabla 29, disposiciones ARCERNNR):
+
+| Caso | Formato | Ejemplo |
+|------|---------|---------|
+| Vehículo ecuatoriano | letras + números, sin espacios | `ABJ7890` |
+| Vehículo extranjero | placa internacional del vehículo | `ABCD0123` |
+| Cuantía doméstica | `CU` + número de autorización | `CU104634` |
+| Motos / diplomáticos / internación temporal | placa asignada por la ANT | `AB023C`, `CD0123`, `IT0123` |
+| Maquinaria pesada / agrícola / equipo caminero | `MAQN` + matrícula MTOP | `MAQN99999` |
+| **Sin vehículo** (< 5 galones en provincia no fronteriza, < 3 galones en frontera) | todo `Z` + todo `9` | `ZZZ9999` |
+
+> **Migración desde el workaround anterior.** Algunos ERPs enviaban la placa como
+> campo adicional (`"additional_info": {"placa": "ABJ7890"}`). Eso **no cumple
+> el requisito**: `<campoAdicional nombre="placa">` queda dentro de
+> `<infoAdicional>` y nadie lo interpreta como la placa del comprobante. Además
+> `<infoAdicional>` admite 15 campos y los excedentes se descartan sin aviso. Migra
+> a `license_plate`; si quieres conservar el dato en tu trazabilidad puedes seguir
+> enviándolo también en `additional_info`, pero el tag `<placa>` solo se genera con
+> `license_plate`.
+>
+> **Compatibilidad:** `license_plate` es opcional. Los requests que no lo envían
+> generan el mismo XML que antes (sin tag `<placa>`), por lo que nada cambia para
+> quien no vende combustibles.
+
+### ⚠️ Receptor extranjero (`id_type` `06` u `08`)
+El pasaporte de un extranjero va como `06`; un documento de su país que no sea
+pasaporte (DNI de Perú, CPF de Brasil, RUC extranjero) va como `08`. En ningún
+caso se envía el número de contrato o de la orden de compra como identificación:
+ese dato va en `additional_info`.
+
+```json
+{
+  "recipient": {
+    "id_type": "08",
+    "id": "12345678",
+    "name": "JUAN PEREZ QUISPE",
+    "email": "juan.perez@ejemplo.pe"
+  },
+  "license_plate": "ABCD0123",
+  "additional_info": {
+    "Contrato": "CT-2026-0187"
+  }
+}
+```
+
+Ambos tipos están permitidos también en notas de crédito, notas de débito y
+comprobantes de retención; al emitir la nota de crédito el receptor debe salir con
+el **mismo tipo y mismo número** que la factura original.
 
 ---
 
@@ -553,5 +643,7 @@ Antes de enviar facturas, verifica:
 - [ ] `sequence_number` es único para el `establishment` + `issue_point`
 - [ ] Los `taxes` suman correctamente (subtotal + IVA = `payments.total`)
 - [ ] Usas `X-Idempotency-Key` para evitar duplicados
+- [ ] Si el comprador es extranjero: `06` si entrega pasaporte, `08` si entrega otro documento de su país (nunca el número de contrato)
+- [ ] Si vendes combustibles: envías `license_plate` (no la placa dentro de `additional_info`)
 - [ ] Esperas la autorización (polling) antes de considerar la factura como emitida
 - [ ] Guardas el `access_key` y el `id` en tu base de datos

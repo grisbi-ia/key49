@@ -163,6 +163,62 @@ final class InvoiceDataFixtures {
         );
     }
 
+    /**
+     * Factura de combustibles con la placa informada en el tag estructural
+     * {@code <placa>} (ANEXO 12 de la ficha técnica del SRI).
+     */
+    static InvoiceData fuelInvoiceWithPlate() {
+        var base = simpleInvoice();
+        return new InvoiceData(
+                base.taxpayer(),
+                base.accessKey(),
+                base.establishment(),
+                base.issuePoint(),
+                base.sequenceNumber(),
+                base.issueDate(),
+                base.recipient(),
+                base.items(),
+                base.totalTaxes(),
+                base.payments(),
+                base.subtotalBeforeTax(),
+                base.totalDiscount(),
+                base.tip(),
+                base.totalAmount(),
+                base.currency(),
+                "ABJ7890",
+                base.additionalInfo()
+        );
+    }
+
+    /**
+     * Factura con la placa enviada como campo adicional (comportamiento previo de
+     * los clientes que aún no migran a {@code license_plate}).
+     */
+    static InvoiceData invoiceWithPlateAsAdditionalInfo() {
+        var base = simpleInvoice();
+        var info = new LinkedHashMap<>(base.additionalInfo());
+        info.put("placa", "ABJ7890");
+        return new InvoiceData(
+                base.taxpayer(),
+                base.accessKey(),
+                base.establishment(),
+                base.issuePoint(),
+                base.sequenceNumber(),
+                base.issueDate(),
+                base.recipient(),
+                base.items(),
+                base.totalTaxes(),
+                base.payments(),
+                base.subtotalBeforeTax(),
+                base.totalDiscount(),
+                base.tip(),
+                base.totalAmount(),
+                base.currency(),
+                null,
+                info
+        );
+    }
+
     static InvoiceData multiItemInvoice() {
         var today = LocalDate.now(Key49Constants.EC_ZONE);
         return new InvoiceData(

@@ -207,7 +207,8 @@ POST /v1/invoices
 | `recipient`       | object | Sí        | Datos del comprador           |
 | `items`           | array  | Sí        | Mínimo 1 ítem                 |
 | `payments`        | array  | Sí        | Mínimo 1 forma de pago        |
-| `additional_info` | object | No        | Pares clave-valor libres      |
+| `additional_info` | object | No        | Pares clave-valor libres (máx. 15 campos) |
+| `license_plate`   | string | No        | Placa del vehículo (`^[A-Za-z0-9-]{1,20}$`). Obligatoria en facturas de combustibles (ANEXO 12 del SRI); se emite como `<placa>` entre `<moneda>` y `<pagos>` y se imprime en el RIDE. Omitirla mantiene el XML anterior sin cambios |
 
 **recipient:**
 

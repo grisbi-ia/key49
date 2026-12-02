@@ -298,6 +298,44 @@ class InvoiceDataMapperTest {
         assertEquals("DOLAR", result.currency());
     }
 
+    @Test
+    void shouldReadLicensePlateFromPayload() {
+        var doc = createTestDocument();
+        doc.requestPayload = """
+                {
+                  "license_plate": "ABJ7890",
+                  "items": [],
+                  "payments": [],
+                  "additional_info": {"order_id": "OV-1"}
+                }
+                """;
+
+        var result = mapper.build(doc, createTestTenant(),
+                "1234567890123456789012345678901234567890123456789");
+
+        assertEquals("ABJ7890", result.licensePlate());
+        assertEquals("OV-1", result.additionalInfo().get("order_id"));
+    }
+
+    @Test
+    void shouldTolerateLegacyPayloadWithoutLicensePlate() {
+        // Payloads ya persistidos antes de la incorporación del campo no lo traen.
+        var doc = createTestDocument();
+        doc.requestPayload = """
+                {
+                  "items": [],
+                  "payments": [],
+                  "additional_info": {"placa": "ABJ7890"}
+                }
+                """;
+
+        var result = mapper.build(doc, createTestTenant(),
+                "1234567890123456789012345678901234567890123456789");
+
+        assertNull(result.licensePlate());
+        assertEquals("ABJ7890", result.additionalInfo().get("placa"));
+    }
+
     private Document createTestDocument() {
         var doc = new Document();
         doc.id = UUID.randomUUID();

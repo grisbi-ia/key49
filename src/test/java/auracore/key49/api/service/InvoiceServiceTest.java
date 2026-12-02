@@ -7,6 +7,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
@@ -359,6 +360,77 @@ class InvoiceServiceTest {
 
             var ex = assertThrows(BusinessException.class, () -> service.validateCreateRequest(req));
             assertTrue(ex.details().stream().anyMatch(d -> d.field().contains("recipient.id")));
+        }
+
+        @Test
+        void licensePlate_validatesCorrectly() {
+            var req = new CreateInvoiceRequest(
+                    "001", "001", "000000042",
+                    LocalDate.now(Key49Constants.EC_ZONE),
+                    null,
+                    recipientWithCedula(), List.of(validItem()), List.of(validPayment()),
+                    "ABJ7890",
+                    null);
+
+            assertDoesNotThrow(() -> service.validateCreateRequest(req));
+        }
+
+        @Test
+        void withoutLicensePlate_stillValidates() {
+            // Compatibilidad: los clientes que no envían license_plate no cambian.
+            var req = new CreateInvoiceRequest(
+                    "001", "001", "000000042",
+                    LocalDate.now(Key49Constants.EC_ZONE),
+                    null,
+                    recipientWithCedula(), List.of(validItem()), List.of(validPayment()),
+                    null);
+
+            assertDoesNotThrow(() -> service.validateCreateRequest(req));
+            assertNull(req.licensePlate());
+        }
+
+        @Test
+        void blankLicensePlate_isTreatedAsAbsent() {
+            // Algunos ERP envían "" para campos opcionales: no debe romper el request.
+            var req = new CreateInvoiceRequest(
+                    "001", "001", "000000042",
+                    LocalDate.now(Key49Constants.EC_ZONE),
+                    null,
+                    recipientWithCedula(), List.of(validItem()), List.of(validPayment()),
+                    "  ",
+                    null);
+
+            assertDoesNotThrow(() -> service.validateCreateRequest(req));
+        }
+
+        @Test
+        void licensePlateWithSpace_fails() {
+            var req = new CreateInvoiceRequest(
+                    "001", "001", "000000042",
+                    LocalDate.now(Key49Constants.EC_ZONE),
+                    null,
+                    recipientWithCedula(), List.of(validItem()), List.of(validPayment()),
+                    "ABC 1234",
+                    null);
+
+            var ex = assertThrows(BusinessException.class, () -> service.validateCreateRequest(req));
+            assertTrue(ex.details().stream().anyMatch(d ->
+                    "license_plate".equals(d.field()) && "INVALID_LICENSE_PLATE".equals(d.code())));
+        }
+
+        @Test
+        void licensePlateTooLong_fails() {
+            var req = new CreateInvoiceRequest(
+                    "001", "001", "000000042",
+                    LocalDate.now(Key49Constants.EC_ZONE),
+                    null,
+                    recipientWithCedula(), List.of(validItem()), List.of(validPayment()),
+                    "ABCD1234567890123456X",
+                    null);
+
+            var ex = assertThrows(BusinessException.class, () -> service.validateCreateRequest(req));
+            assertTrue(ex.details().stream().anyMatch(d ->
+                    "license_plate".equals(d.field()) && "INVALID_LICENSE_PLATE".equals(d.code())));
         }
     }
 

@@ -72,6 +72,7 @@ public class InvoiceDataMapper {
                 doc.tip,
                 doc.totalAmount,
                 doc.currency,
+                raw.licensePlate(),
                 raw.additionalInfo() != null ? raw.additionalInfo() : Map.of()
         );
     }
@@ -185,13 +186,14 @@ public class InvoiceDataMapper {
 
     private RawPayload parsePayload(String requestPayload) {
         if (requestPayload == null || requestPayload.isBlank()) {
-            return new RawPayload(List.of(), List.of(), Map.of());
+            return new RawPayload(List.of(), List.of(), null, Map.of());
         }
         try {
             var parsed = objectMapper.readValue(requestPayload, RawPayload.class);
             return new RawPayload(
                     parsed.items() != null ? parsed.items() : List.of(),
                     parsed.payments() != null ? parsed.payments() : List.of(),
+                    parsed.licensePlate(),
                     parsed.additionalInfo() != null ? parsed.additionalInfo() : Map.of()
             );
         } catch (JsonProcessingException e) {
@@ -203,6 +205,7 @@ public class InvoiceDataMapper {
     record RawPayload(
             List<RawItem> items,
             List<RawPayment> payments,
+            String licensePlate,
             Map<String, String> additionalInfo
             ) {
 

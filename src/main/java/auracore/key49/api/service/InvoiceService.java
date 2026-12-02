@@ -340,6 +340,7 @@ public class InvoiceService {
         validateRecipient(request.recipient(), errors);
         validateItems(request.items(), errors);
         validatePayments(request.payments(), errors);
+        validateLicensePlate(request.licensePlate(), errors);
 
         if (!errors.isEmpty()) {
             throw new BusinessException("VALIDATION_ERROR", "Request contains invalid fields", 400, errors);
@@ -366,6 +367,21 @@ public class InvoiceService {
         }
         if (recipient.name() == null || recipient.name().isBlank()) {
             errors.add(new FieldError("recipient.name", "Required", "REQUIRED"));
+        }
+    }
+
+    private void validateLicensePlate(String licensePlate, List<FieldError> errors) {
+        // Campo opcional: las facturas que no son de combustibles no lo envían y se
+        // comportan exactamente igual que antes (no se emite el tag <placa>).
+        // Una cadena vacía o en blanco se trata como ausente, igual que el resto de
+        // campos opcionales del builder.
+        if (licensePlate == null || licensePlate.isBlank()) {
+            return;
+        }
+        if (!SriValidator.isValidLicensePlate(licensePlate)) {
+            errors.add(new FieldError("license_plate",
+                    "Must be 1 to 20 alphanumeric characters without spaces",
+                    "INVALID_LICENSE_PLATE"));
         }
     }
 

@@ -125,6 +125,10 @@ public final class InvoiceXmlBuilder {
         appendDecimalElement(doc, info, "importeTotal", data.totalAmount());
         appendOptionalElement(doc, info, "moneda", data.currency());
 
+        // Requisito obligatorio para facturas de combustibles (ficha técnica, ANEXO 12):
+        // el tag <placa> va entre <moneda> y <pagos>.
+        appendOptionalElement(doc, info, "placa", data.licensePlate());
+
         // pagos
         if (data.payments() != null && !data.payments().isEmpty()) {
             buildPagos(doc, info, data);

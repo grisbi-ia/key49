@@ -108,6 +108,20 @@ public final class SriValidator {
     }
 
     /**
+     * Valida una placa de vehículo para la factura de combustibles (ANEXO 12 de
+     * la ficha técnica del SRI y Tabla 29, disposiciones ARCERNNR).
+     *
+     * <p>La ficha exige las letras y números <b>sin ningún espacio</b>: placas de
+     * vehículos ecuatorianos ({@code ABC1234}), placas internacionales
+     * ({@code ABCD0123}), cuantía doméstica ({@code CU104634}), maquinaria
+     * ({@code MAQN99999}) y el marcador {@code ZZZ9999} para ventas sin vehículo.
+     * El XSD de factura limita el campo a 20 caracteres.</p>
+     */
+    public static boolean isValidLicensePlate(String licensePlate) {
+        return licensePlate != null && licensePlate.matches("^[A-Za-z0-9-]{1,20}$");
+    }
+
+    /**
      * Valida establishment (3 dígitos numéricos).
      */
     public static boolean isValidEstablishment(String establishment) {

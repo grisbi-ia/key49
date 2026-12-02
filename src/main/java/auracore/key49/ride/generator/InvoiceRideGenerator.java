@@ -199,6 +199,19 @@ public final class InvoiceRideGenerator {
             table.addCell(addressCell);
         }
 
+        // Placa del vehículo: obligatoria en facturas de combustibles (ANEXO 12).
+        // Solo se imprime cuando el comprobante la informa, para no alterar el RIDE
+        // de las facturas que no son de combustibles.
+        if (data.licensePlate() != null && !data.licensePlate().isBlank()) {
+            var plateCell = new PdfPCell();
+            plateCell.setColspan(2);
+            plateCell.setBorder(Rectangle.BOX);
+            plateCell.setBorderColor(BORDER_COLOR);
+            plateCell.setPadding(4);
+            plateCell.addElement(createLabelValue("Placa:", data.licensePlate()));
+            table.addCell(plateCell);
+        }
+
         document.add(table);
     }
 

@@ -25,8 +25,35 @@ public record InvoiceData(
         BigDecimal tip,
         BigDecimal totalAmount,
         String currency,
+        String licensePlate,
         Map<String, String> additionalInfo
 ) {
+
+    /**
+     * Constructor de compatibilidad: facturas sin placa (todo lo que no sea venta
+     * de combustibles). Se emite el XML exactamente igual que antes.
+     */
+    public InvoiceData(
+            TaxpayerInfo taxpayer,
+            String accessKey,
+            String establishment,
+            String issuePoint,
+            String sequenceNumber,
+            LocalDate issueDate,
+            Recipient recipient,
+            List<Item> items,
+            List<TotalTax> totalTaxes,
+            List<Payment> payments,
+            BigDecimal subtotalBeforeTax,
+            BigDecimal totalDiscount,
+            BigDecimal tip,
+            BigDecimal totalAmount,
+            String currency,
+            Map<String, String> additionalInfo) {
+        this(taxpayer, accessKey, establishment, issuePoint, sequenceNumber, issueDate, recipient,
+                items, totalTaxes, payments, subtotalBeforeTax, totalDiscount, tip, totalAmount,
+                currency, null, additionalInfo);
+    }
 
     /**
      * Información tributaria del emisor (extraída del Tenant).

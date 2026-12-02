@@ -18,7 +18,26 @@ public record CreateInvoiceRequest(
         RecipientRequest recipient,
         List<ItemRequest> items,
         List<PaymentRequest> payments,
+        String licensePlate,
         Map<String, String> additionalInfo) {
+
+    /**
+     * Constructor de compatibilidad para los requests que no informan placa
+     * (clientes que no venden combustibles). Mantiene el contrato previo.
+     */
+    public CreateInvoiceRequest(
+            String establishment,
+            String issuePoint,
+            String sequenceNumber,
+            LocalDate issueDate,
+            String accessKey,
+            RecipientRequest recipient,
+            List<ItemRequest> items,
+            List<PaymentRequest> payments,
+            Map<String, String> additionalInfo) {
+        this(establishment, issuePoint, sequenceNumber, issueDate, accessKey, recipient,
+                items, payments, null, additionalInfo);
+    }
 
     public record RecipientRequest(
             String idType,

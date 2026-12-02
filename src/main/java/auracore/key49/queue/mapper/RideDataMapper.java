@@ -96,7 +96,7 @@ public class RideDataMapper {
     // ── Invoice ──
     private byte[] generateInvoiceRide(Document doc, Tenant tenant, byte[] logo) {
         var raw = parsePayload(doc.requestPayload, InvoicePayload.class,
-                new InvoicePayload(List.of(), List.of(), Map.of()));
+                new InvoicePayload(List.of(), List.of(), null, Map.of()));
         var items = buildInvoiceItems(raw.items());
         var totalTaxes = aggregateInvoiceTotalTaxes(items);
         var payments = buildPayments(raw.payments());
@@ -122,6 +122,7 @@ public class RideDataMapper {
                 doc.tip,
                 doc.totalAmount,
                 doc.currency,
+                raw.licensePlate(),
                 raw.additionalInfo() != null ? raw.additionalInfo() : Map.of(),
                 doc.status == DocumentStatus.AUTHORIZED,
                 logo
@@ -547,6 +548,7 @@ public class RideDataMapper {
     record InvoicePayload(
             List<RawItem> items,
             List<RawPayment> payments,
+            String licensePlate,
             Map<String, String> additionalInfo) {
 
     }

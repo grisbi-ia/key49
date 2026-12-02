@@ -149,6 +149,23 @@ class SriValidatorTest {
         }
 
         @Test
+        void shouldValidateLicensePlate() {
+            // Formatos de la TABLA 29 (ARCERNNR)
+            assertTrue(SriValidator.isValidLicensePlate("ABJ7890"));   // vehículo ecuatoriano
+            assertTrue(SriValidator.isValidLicensePlate("ABCD0123"));  // vehículo extranjero
+            assertTrue(SriValidator.isValidLicensePlate("CU104634"));  // cuantía doméstica
+            assertTrue(SriValidator.isValidLicensePlate("MAQN99999")); // maquinaria MTOP
+            assertTrue(SriValidator.isValidLicensePlate("ZZZ9999"));   // venta sin vehículo
+            assertTrue(SriValidator.isValidLicensePlate("CD0123"));    // placa diplomática
+
+            assertFalse(SriValidator.isValidLicensePlate(null));
+            assertFalse(SriValidator.isValidLicensePlate(""));
+            assertFalse(SriValidator.isValidLicensePlate("ABC 1234"));         // con espacio
+            assertFalse(SriValidator.isValidLicensePlate("ABCD1234567890123456X")); // 21 caracteres
+            assertFalse(SriValidator.isValidLicensePlate("ABC_1234"));         // guión bajo
+        }
+
+        @Test
         void shouldValidateFinalConsumer() {
             assertTrue(SriValidator.isValidIdentification("07", "9999999999999"));
             assertFalse(SriValidator.isValidIdentification("07", "1234567890123"));

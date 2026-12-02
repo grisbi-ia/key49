@@ -254,6 +254,7 @@ curl -s -X POST http://localhost:8080/v1/invoices \
         "time_unit": "days"
       }
     ],
+    "license_plate": "ABJ7890",
     "additional_info": {
       "Orden de compra": "OC-2026-0042",
       "Contrato": "CT-2026-001"
@@ -290,7 +291,8 @@ curl -s -X POST http://localhost:8080/v1/invoices \
 | `payments[].total`           | decimal         | ✓   | Monto de este medio de pago                    |
 | `payments[].term`            | integer         |     | Plazo en unidades (default: 0)                 |
 | `payments[].time_unit`       | string          |     | Unidad del plazo: `days`, `months`             |
-| `additional_info`            | map string      |     | Información adicional (clave-valor libre)      |
+| `license_plate`              | string          |     | Placa del vehículo (1-20 alfanumérico, sin espacios). Obligatoria en facturas de combustibles (ANEXO 12); se emite como `<placa>` entre `<moneda>` y `<pagos>`. Si se omite, el XML no lleva el tag |
+| `additional_info`            | map string      |     | Información adicional (clave-valor libre, máx. 15 campos) |
 
 **Response (202 Accepted):**
 
