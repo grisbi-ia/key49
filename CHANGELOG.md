@@ -7,6 +7,19 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+## [0.32.1] - 2026-12-02
+
+### Agregado
+
+- **Placa del vehículo en facturas (`license_plate`)**: nuevo campo opcional en `POST /v1/invoices` que emite el tag `<placa>` en `infoFactura`, entre `<moneda>` y `<pagos>`, tal como exige el **ANEXO 12** de la ficha técnica del SRI para facturas de combustibles líquidos derivados de hidrocarburos y biocombustibles. Se valida con `^[A-Za-z0-9-]{1,20}$` (Tabla 29 / disposiciones ARCERNNR: sin espacios) y se imprime en el RIDE de factura. La guía de integración documenta los formatos por caso (vehículo ecuatoriano, placa internacional para vehículos extranjeros, cuantía doméstica, maquinaria MTOP y `ZZZ9999` para ventas sin vehículo).
+
+### Notas de compatibilidad
+
+- `license_plate` es **opcional**: los requests que no lo envían generan el XML y el RIDE idénticos a la versión anterior (sin tag `<placa>`). No se modifica la tabla `documents` ni requiere migración: el valor vive en `request_payload`.
+- Los payloads ya persistidos (sin `license_plate`) se siguen firmando y reprocesando sin cambios.
+- Enviar la placa como campo adicional (`additional_info.placa`) sigue funcionando, pero **no** cumple el ANEXO 12: no genera el tag `<placa>`. Es solo el workaround previo, documentado para la migración de los ERP.
+- `CreateInvoiceRequest`, `InvoiceData` y `RideData` incorporan constructores de compatibilidad para no alterar el código de los comprobantes que no manejan placa.
+
 ## [0.32.0] - 2026-12-02
 
 ### Agregado
