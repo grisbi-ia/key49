@@ -7,6 +7,17 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-02
+
+### Agregado
+
+- **Identificación del exterior (código SRI `08`) en facturas**: `IdentificationType` incorpora `FOREIGN("08")` y `SriValidator.isValidForeignIdentification` valida el identificador con la única regla que impone el SRI (1 a 20 caracteres, sin caracteres de control; el XSD de factura declara `maxLength=20` y `pattern=[^\n]*`, sin validar contenido). Permite emitir facturas a compradores no residentes en Ecuador identificados con un documento de su país: DNI de Perú (RENIEC), RUC peruano (SUNAT), CPF de Brasil, etc. Antes, `POST /v1/invoices` respondía `400 VALIDATION_ERROR` / `Invalid identification for type 08` y `IdentificationType.fromSriCode("08")` lanzaba excepción. El RIDE de factura muestra el rótulo "IDENTIFICACIÓN DEL EXTERIOR".
+
+### Notas
+
+- `08` **no** implica exportación: es un tipo de identificación, no un régimen. La venta local a un extranjero lleva el IVA que corresponda (en este caso combustible con tarifa distinta de 0%).
+- Los RIDE de nota de crédito y nota de débito siguen sin traducir el código `08` (muestran el código crudo); su etiqueta se ajustará cuando se habilite esos comprobantes para receptores extranjeros. La validación compartida ya los acepta, en línea con la ficha técnica (numeral 5.7), que exige identificar al receptor con RUC, cédula, pasaporte o identificación del exterior en NC/ND/retención.
+
 ## [0.31.27] - 2026-09-23
 
 ### Corregido
