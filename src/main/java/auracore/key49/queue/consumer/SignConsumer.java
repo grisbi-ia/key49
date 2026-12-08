@@ -135,21 +135,31 @@ public class SignConsumer {
             var sriEnv = resolveEnvironment(tenant.environment);
 
             String accessKey;
-            if (doc.accessKey != null && !doc.accessKey.isBlank()
-                    && AccessKeyGenerator.validateAgainst(
-                            doc.accessKey, doc.issueDate, docType, tenant.ruc, sriEnv,
-                            doc.establishment, doc.issuePoint, doc.sequenceNumber)) {
+            if (doc.accessKey != null && !doc.accessKey.isBlank()) {
+                // Contrato de emisión offline: la clave que el cliente imprimió es la
+                // única válida. Si no cuadra con el comprobante, el documento NO se
+                // firma con otra clave — se marca FAILED y se exige corrección.
+                var rejection = AccessKeyGenerator.validate(
+                        doc.accessKey, doc.issueDate, docType, tenant.ruc, sriEnv,
+                        doc.establishment, doc.issuePoint, doc.sequenceNumber);
+                if (rejection != AccessKeyGenerator.AccessKeyRejection.NONE) {
+                    log.errorf("SignConsumer: client-provided accessKey=%s REJECTED (%s) for document %s — not signing",
+                            doc.accessKey, rejection, doc.id);
+                    doc.lastErrorCode = "AK_INVALID";
+                    doc.lastErrorMessage = "Client-provided access key rejected: " + rejection;
+                    doc.transitionTo(DocumentStatus.FAILED);
+                    quotaService.releaseQuota(em, tenant.schemaName);
+                    doc.updatedAt = Instant.now();
+                    return;
+                }
                 accessKey = doc.accessKey;
                 log.infof("SignConsumer: using client-provided accessKey=%s for document %s",
                         accessKey, doc.id);
             } else {
-                if (doc.accessKey != null && !doc.accessKey.isBlank()) {
-                    log.warnf("SignConsumer: client-provided accessKey=%s INVALID for document %s — regenerating",
-                            doc.accessKey, doc.id);
-                }
                 accessKey = AccessKeyGenerator.generate(
                         doc.issueDate, docType, tenant.ruc, sriEnv,
                         doc.establishment, doc.issuePoint, doc.sequenceNumber);
+                log.infof("SignConsumer: generated accessKey=%s for document %s", accessKey, doc.id);
             }
 
             var unsignedXml = buildXml(docType, doc, tenant, accessKey);

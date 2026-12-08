@@ -19,11 +19,15 @@ import auracore.key49.core.model.enums.TaxType;
 import auracore.key49.core.model.enums.VatRate;
 import auracore.key49.core.tenant.TenantConnectionManager;
 import auracore.key49.core.tenant.TenantContext;
+import auracore.key49.core.repository.TenantRepository;
+import auracore.key49.core.model.enums.SriEnvironment;
 import auracore.key49.core.validation.SriValidator;
+import auracore.key49.xml.accesskey.AccessKeyGenerator;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 import java.math.BigDecimal;
@@ -60,9 +64,21 @@ public class InvoiceService {
     @Inject
     QuotaService quotaService;
 
+    @Inject
+    TenantRepository tenantRepository;
+
+    /**
+     * Antigüedad máxima aceptada para {@code issue_date}. En operación normal la
+     * factura se envía el mismo día, pero la emisión offline (POS que imprime y
+     * sincroniza después) puede retrasarse horas o días por fuerza mayor.
+     */
+    @ConfigProperty(name = "key49.invoice.max-issue-date-age-days", defaultValue = "3")
+    int maxIssueDateAgeDays;
+
     // ── Crear factura ──
     public Document createInvoice(CreateInvoiceRequest request, String idempotencyKey, String requestIp) {
         validateCreateRequest(request);
+        validateClientAccessKey(request);
 
         final boolean[] created = {false};
         var doc = tcm.withTenantTransaction(tenantContext.getSchemaName(), em -> {
@@ -83,6 +99,46 @@ public class InvoiceService {
             documentMetrics.recordCreated(tenantContext.getSchemaName(), doc.documentType);
         }
         return doc;
+    }
+
+    /**
+     * Valida la clave de acceso enviada por el cliente contra los datos del tenant.
+     *
+     * <p>Regla del contrato de emisión offline: si el cliente envía su clave, Key49
+     * la acepta tal cual cuando es correcta y **rechaza** el request cuando no lo
+     * es. Key49 <b>nunca</b> sustituye una clave enviada por otra: el comprobante
+     * ya fue impreso con esa clave en el punto de venta.</p>
+     *
+     * <p>Si la clave no se envía, no se valida aquí: Key49 la genera al firmar.</p>
+     */
+    void validateClientAccessKey(CreateInvoiceRequest request) {
+        var accessKey = request.accessKey();
+        if (accessKey == null || accessKey.isBlank()) {
+            return; // Key49 generará la clave al firmar
+        }
+
+        var tenant = tenantRepository.findBySchemaName(tenantContext.getSchemaName());
+        if (tenant == null) {
+            throw new BusinessException("TENANT_NOT_FOUND",
+                    "Tenant not found: " + tenantContext.getSchemaName(), 500);
+        }
+
+        var environment = "production".equals(tenant.environment)
+                ? SriEnvironment.PRODUCTION : SriEnvironment.TEST;
+
+        var rejection = AccessKeyGenerator.validate(
+                accessKey, request.issueDate(), DocumentType.INVOICE, tenant.ruc, environment,
+                request.establishment(), request.issuePoint(), request.sequenceNumber());
+
+        if (rejection != AccessKeyGenerator.AccessKeyRejection.NONE) {
+            log.warnf("InvoiceService: client access_key rejected (%s) | tenant=%s est=%s pto=%s sec=%s key=%s",
+                    rejection, tenantContext.getSchemaName(), request.establishment(),
+                    request.issuePoint(), request.sequenceNumber(), accessKey);
+            throw new BusinessException("VALIDATION_ERROR", "Request contains invalid fields", 400,
+                    List.of(new FieldError("access_key",
+                            "Client-provided access key is invalid for this tenant: " + rejection.name(),
+                            rejection.name())));
+        }
     }
 
     private Document checkUniquenessAndPersist(EntityManager em, CreateInvoiceRequest request,
@@ -118,7 +174,19 @@ public class InvoiceService {
         log.infof("Recycling failed document %s (was %s) for resubmission", doc.id, doc.status);
 
         doc.issueDate = request.issueDate();
-        doc.accessKey = request.accessKey();
+        // La clave ya impresa en el ticket no se reemplaza por otra: si el reenvío
+        // trae una clave distinta se registra el cambio (el comprobante anterior
+        // nunca fue autorizado) y, si no trae, se conserva la que ya estaba.
+        var incomingKey = request.accessKey();
+        if (incomingKey != null && !incomingKey.isBlank()) {
+            if (doc.accessKey != null && !doc.accessKey.equals(incomingKey)) {
+                log.warnf("InvoiceService: recycling document %s with a DIFFERENT access_key (was %s, now %s)",
+                        doc.id, doc.accessKey, incomingKey);
+            }
+            doc.accessKey = incomingKey;
+        } else if (doc.accessKey == null) {
+            log.infof("InvoiceService: recycling document %s without access_key — Key49 will generate one", doc.id);
+        }
         doc.recipientIdType = request.recipient().idType();
         doc.recipientId = request.recipient().id();
         doc.recipientName = request.recipient().name();
@@ -137,7 +205,6 @@ public class InvoiceService {
         }
 
         doc.status = DocumentStatus.CREATED;
-        doc.accessKey = request.accessKey();
         doc.authorizationNumber = null;
         doc.authorizationDate = null;
         doc.sriSubmissionDate = null;
@@ -167,6 +234,9 @@ public class InvoiceService {
         doc.issuePoint = request.issuePoint();
         doc.sequenceNumber = request.sequenceNumber();
         doc.issueDate = request.issueDate();
+        // Clave enviada por el cliente (emisión offline): se persiste tal cual para
+        // que el firmador la use. Si no viene, queda null y Key49 la genera.
+        doc.accessKey = request.accessKey();
         doc.recipientIdType = request.recipient().idType();
         doc.recipientId = request.recipient().id();
         doc.recipientName = request.recipient().name();
@@ -332,9 +402,23 @@ public class InvoiceService {
         }
 
         LocalDate today = LocalDate.now(Key49Constants.EC_ZONE);
-        if (request.issueDate() == null || !today.equals(request.issueDate())) {
+        if (request.issueDate() == null) {
+            errors.add(new FieldError("issue_date", "Required", "REQUIRED"));
+        } else if (request.issueDate().isAfter(today)) {
             errors.add(new FieldError("issue_date",
-                    "Must be today's date (%s)".formatted(today), "INVALID_ISSUE_DATE"));
+                    "Cannot be in the future (today is %s)".formatted(today), "INVALID_ISSUE_DATE"));
+        } else if (request.issueDate().isBefore(today.minusDays(maxIssueDateAgeDays))) {
+            // Emisión offline: el POS puede sincronizar con horas o días de atraso
+            // (p. ej. corte de fibra óptica). El límite es configurable.
+            errors.add(new FieldError("issue_date",
+                    "Cannot be older than %d days (today is %s)".formatted(maxIssueDateAgeDays, today),
+                    "INVALID_ISSUE_DATE"));
+        }
+
+        if (request.accessKey() != null && !request.accessKey().isBlank()
+                && !request.accessKey().matches("\\d{49}")) {
+            errors.add(new FieldError("access_key",
+                    "Must be exactly 49 digits", "FORMAT"));
         }
 
         validateRecipient(request.recipient(), errors);

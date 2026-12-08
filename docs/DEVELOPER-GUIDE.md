@@ -163,7 +163,18 @@ La combinación `(tipo_documento, establecimiento, punto_emisión, secuencial)` 
 
 ### Fecha de emisión
 
-La `issue_date` **debe ser la fecha del día actual** (zona horaria America/Guayaquil, UTC-5). Key49 rechaza fechas pasadas o futuras.
+La `issue_date` no puede ser **futura** ni tener más de `KEY49_MAX_ISSUE_DATE_AGE_DAYS`
+días de antigüedad (por defecto **3**, zona horaria America/Guayaquil, UTC-5). La ventana
+existe para la emisión offline: el POS imprime y sincroniza con horas o días de atraso
+(por ejemplo, un corte de fibra óptica). `0` equivale a exigir la fecha de hoy.
+
+### Clave de acceso del cliente (`access_key`)
+
+Es **opcional**. Si se envía, Key49 la valida (formato, módulo 11, fecha, tipo de
+comprobante, RUC, ambiente, serie, secuencial y tipo de emisión `1`) y la usa **tal
+cual**; si no cuadra, responde `400` con el motivo y **nunca la reemplaza por otra**.
+Si no se envía, Key49 la genera al firmar. El código numérico de 8 dígitos no se
+valida.
 
 ### Ciclo de vida del documento
 

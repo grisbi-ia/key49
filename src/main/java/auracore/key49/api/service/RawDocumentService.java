@@ -54,6 +54,9 @@ public class RawDocumentService {
     @Inject
     TenantConnectionManager tcm;
 
+    @ConfigProperty(name = "key49.invoice.max-issue-date-age-days", defaultValue = "3")
+    int maxIssueDateAgeDays;
+
     @ConfigProperty(name = "key49.sri.environment", defaultValue = "test")
     String sriEnvironment;
 
@@ -120,11 +123,15 @@ public class RawDocumentService {
         // 5. Extract metadata from XML
         var metadata = extractMetadata(xmlDoc, documentType);
 
-        // 6. Validate issue date is today
+        // 6. Validate issue date is within the accepted window (emisión offline:
+        // el emisor puede sincronizar con horas o días de atraso)
         var today = LocalDate.now(Key49Constants.EC_ZONE);
-        if (!today.equals(metadata.issueDate())) {
+        if (metadata.issueDate().isAfter(today)
+                || metadata.issueDate().isBefore(today.minusDays(maxIssueDateAgeDays))) {
             throw new BusinessException("VALIDATION_ERROR",
-                    "Issue date must be today (%s) but was %s".formatted(today, metadata.issueDate()), 400);
+                    "Issue date must be between %s and %s but was %s".formatted(
+                            today.minusDays(maxIssueDateAgeDays), today, metadata.issueDate()),
+                    400);
         }
 
         // 7. Generate access key — RUC comes from XML's <ruc> element

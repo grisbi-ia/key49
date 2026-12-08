@@ -44,6 +44,11 @@ class InvoiceServiceTest {
             var omField = InvoiceService.class.getDeclaredField("objectMapper");
             omField.setAccessible(true);
             omField.set(service, om);
+
+            // Valor por defecto de la ventana de issue_date (en CDI lo inyecta Quarkus)
+            var maxAgeField = InvoiceService.class.getDeclaredField("maxIssueDateAgeDays");
+            maxAgeField.setAccessible(true);
+            maxAgeField.setInt(service, 3);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
@@ -360,6 +365,57 @@ class InvoiceServiceTest {
 
             var ex = assertThrows(BusinessException.class, () -> service.validateCreateRequest(req));
             assertTrue(ex.details().stream().anyMatch(d -> d.field().contains("recipient.id")));
+        }
+
+        @Test
+        void issueDateYesterday_isAcceptedForOfflineSync() {
+            // Emisión offline: el POS sincroniza con horas/días de atraso
+            var req = new CreateInvoiceRequest(
+                    "001", "001", "000000042",
+                    LocalDate.now(Key49Constants.EC_ZONE).minusDays(1),
+                    null,
+                    recipientWithCedula(), List.of(validItem()), List.of(validPayment()), null);
+
+            assertDoesNotThrow(() -> service.validateCreateRequest(req));
+        }
+
+        @Test
+        void issueDateBeyondWindow_fails() {
+            var req = new CreateInvoiceRequest(
+                    "001", "001", "000000042",
+                    LocalDate.now(Key49Constants.EC_ZONE).minusDays(30),
+                    null,
+                    recipientWithCedula(), List.of(validItem()), List.of(validPayment()), null);
+
+            var ex = assertThrows(BusinessException.class, () -> service.validateCreateRequest(req));
+            assertTrue(ex.details().stream().anyMatch(d ->
+                    "issue_date".equals(d.field()) && "INVALID_ISSUE_DATE".equals(d.code())));
+        }
+
+        @Test
+        void issueDateInFuture_fails() {
+            var req = new CreateInvoiceRequest(
+                    "001", "001", "000000042",
+                    LocalDate.now(Key49Constants.EC_ZONE).plusDays(1),
+                    null,
+                    recipientWithCedula(), List.of(validItem()), List.of(validPayment()), null);
+
+            var ex = assertThrows(BusinessException.class, () -> service.validateCreateRequest(req));
+            assertTrue(ex.details().stream().anyMatch(d ->
+                    "issue_date".equals(d.field()) && "INVALID_ISSUE_DATE".equals(d.code())));
+        }
+
+        @Test
+        void accessKeyWithWrongFormat_fails() {
+            var req = new CreateInvoiceRequest(
+                    "001", "001", "000000042",
+                    LocalDate.now(Key49Constants.EC_ZONE),
+                    "123456",
+                    recipientWithCedula(), List.of(validItem()), List.of(validPayment()), null);
+
+            var ex = assertThrows(BusinessException.class, () -> service.validateCreateRequest(req));
+            assertTrue(ex.details().stream().anyMatch(d ->
+                    "access_key".equals(d.field()) && "FORMAT".equals(d.code())));
         }
 
         @Test

@@ -94,6 +94,91 @@ public final class AccessKeyGenerator {
     }
 
     /**
+     * Motivo por el que una clave de acceso propuesta por el cliente fue rechazada.
+     *
+     * <p>Se usa para responder un {@code 400} explicando exactamente qué componente
+     * no coincide, en lugar de regenerar la clave en silencio: cuando el cliente
+     * imprime la clave en el ticket (emisión offline), Key49 <b>nunca</b> debe
+     * reemplazarla por otra.</p>
+     */
+    public enum AccessKeyRejection {
+        /** La clave es válida. */
+        NONE,
+        /** No tiene 49 dígitos numéricos. */
+        FORMAT,
+        /** El dígito verificador (módulo 11) no corresponde. */
+        CHECK_DIGIT,
+        /** La fecha embebida no es la del comprobante. */
+        DATE,
+        /** El tipo de comprobante embebido no corresponde. */
+        DOCUMENT_TYPE,
+        /** El RUC embebido no es el del emisor. */
+        RUC,
+        /** El ambiente embebido no coincide con el del tenant. */
+        ENVIRONMENT,
+        /** El establecimiento embebido no coincide. */
+        ESTABLISHMENT,
+        /** El punto de emisión embebido no coincide. */
+        ISSUE_POINT,
+        /** El secuencial embebido no coincide. */
+        SEQUENCE,
+        /** El tipo de emisión debe ser 1 (normal). */
+        EMISSION_TYPE
+    }
+
+    /**
+     * Valida que una clave de acceso pre-generada por el cliente coincida con
+     * los datos del request/tenant, indicando el motivo del rechazo.
+     *
+     * @return {@link AccessKeyRejection#NONE} si la clave es válida y utilizable
+     */
+    public static AccessKeyRejection validate(String accessKey,
+                                              LocalDate issueDate,
+                                              DocumentType documentType,
+                                              String ruc,
+                                              SriEnvironment environment,
+                                              String establishment,
+                                              String issuePoint,
+                                              String sequenceNumber) {
+        if (accessKey == null || accessKey.length() != ACCESS_KEY_LENGTH
+                || !accessKey.matches("\\d{49}")) {
+            return AccessKeyRejection.FORMAT;
+        }
+
+        if (!isValid(accessKey)) {
+            return AccessKeyRejection.CHECK_DIGIT;
+        }
+
+        var parts = parse(accessKey);
+
+        if (issueDate == null || !issueDate.format(DATE_FORMAT).equals(parts.date())) {
+            return AccessKeyRejection.DATE;
+        }
+        if (documentType == null || !documentType.sriCode().equals(parts.documentType())) {
+            return AccessKeyRejection.DOCUMENT_TYPE;
+        }
+        if (ruc == null || !ruc.equals(parts.ruc())) {
+            return AccessKeyRejection.RUC;
+        }
+        if (environment == null || !environment.sriCode().equals(parts.environment())) {
+            return AccessKeyRejection.ENVIRONMENT;
+        }
+        if (establishment == null || !establishment.equals(parts.establishment())) {
+            return AccessKeyRejection.ESTABLISHMENT;
+        }
+        if (issuePoint == null || !issuePoint.equals(parts.issuePoint())) {
+            return AccessKeyRejection.ISSUE_POINT;
+        }
+        if (sequenceNumber == null || !sequenceNumber.equals(parts.sequenceNumber())) {
+            return AccessKeyRejection.SEQUENCE;
+        }
+        if (!EMISSION_TYPE_NORMAL.equals(parts.emissionType())) {
+            return AccessKeyRejection.EMISSION_TYPE;
+        }
+        return AccessKeyRejection.NONE;
+    }
+
+    /**
      * Valida que una clave de acceso de 49 dígitos tenga el dígito verificador correcto.
      *
      * @param accessKey clave de acceso completa (49 dígitos)
@@ -138,67 +223,8 @@ public final class AccessKeyGenerator {
                                           String establishment,
                                           String issuePoint,
                                           String sequenceNumber) {
-        if (accessKey == null || accessKey.length() != ACCESS_KEY_LENGTH) {
-            return false;
-        }
-        if (!accessKey.matches("\\d{49}")) {
-            return false;
-        }
-
-        // Validar dígito verificador módulo 11
-        if (!isValid(accessKey)) {
-            return false;
-        }
-
-        // Parsear y validar componentes
-        try {
-            var parts = parse(accessKey);
-
-            // Fecha: ddmmaaaa
-            var expectedDate = issueDate.format(DATE_FORMAT);
-            if (!expectedDate.equals(parts.date())) {
-                return false;
-            }
-
-            // Tipo documento
-            if (!documentType.sriCode().equals(parts.documentType())) {
-                return false;
-            }
-
-            // RUC emisor
-            if (!ruc.equals(parts.ruc())) {
-                return false;
-            }
-
-            // Ambiente
-            if (!environment.sriCode().equals(parts.environment())) {
-                return false;
-            }
-
-            // Establecimiento
-            if (!establishment.equals(parts.establishment())) {
-                return false;
-            }
-
-            // Punto emisión
-            if (!issuePoint.equals(parts.issuePoint())) {
-                return false;
-            }
-
-            // Secuencial
-            if (!sequenceNumber.equals(parts.sequenceNumber())) {
-                return false;
-            }
-
-            // Tipo emisión debe ser 1 (normal)
-            if (!EMISSION_TYPE_NORMAL.equals(parts.emissionType())) {
-                return false;
-            }
-
-            return true;
-        } catch (IllegalArgumentException e) {
-            return false;
-        }
+        return validate(accessKey, issueDate, documentType, ruc, environment,
+                establishment, issuePoint, sequenceNumber) == AccessKeyRejection.NONE;
     }
 
     /**
@@ -274,9 +300,9 @@ public final class AccessKeyGenerator {
         }
 
         var today = LocalDate.now(Key49Constants.EC_ZONE);
-        if (!issueDate.equals(today)) {
+        if (issueDate.isAfter(today)) {
             throw new IllegalArgumentException(
-                    "Issue date must be today (%s) but was %s".formatted(today, issueDate));
+                    "Issue date cannot be in the future (%s)".formatted(issueDate));
         }
 
         if (ruc == null || !ruc.matches("\\d{13}")) {

@@ -349,12 +349,13 @@ Validar en la capa API (resource/filter) antes de que el request llegue a servic
 | Cédula              | `^\d{10}$`    | 10 dígitos, provincia 01-24 o 30, tercer dígito 0-6 (6 = naturalizado/refugiado) y dígito verificador módulo 10 |
 | Pasaporte           | `.{3,20}`     | 3 a 20 caracteres alfanuméricos              |
 | Identificación del exterior | 1-20 car. | Cualquier documento del país de residencia (DNI de Perú, RUC extranjero, CPF, etc.). Sin caracteres de control, máximo 20 caracteres (límite del XSD) |
-| `issue_date`        | `yyyy-MM-dd`  | Debe ser la fecha actual (America/Guayaquil) |
+| `issue_date`        | `yyyy-MM-dd`  | No futura y no más antigua que `KEY49_MAX_ISSUE_DATE_AGE_DAYS` (default 3) |
 | `tax.code`          | `1-5`         | Debe existir en enum `TaxType`               |
 | `tax.rate_code`     | Catálogo SRI  | Debe existir en enum `VatRate`               |
 | `payment_method`    | `01-20`       | Debe existir en enum `PaymentMethod`         |
 | `recipient.id_type` | `04,05,06,07,08` | Debe existir en enum `IdentificationType`  |
 | `license_plate`     | `^[A-Za-z0-9-]{1,20}$` | Opcional. Obligatoria en facturas de combustibles (ANEXO 12). Sin espacios |
+| `access_key`        | `^\d{49}$`    | Opcional. Si se envía se valida y se usa tal cual; inválida → `400` con el motivo (`CHECK_DIGIT`, `SEQUENCE`, `ENV_MISMATCH`, ...). Nunca se regenera |
 
 ### Validación de RUC (estructura, sin módulo 11)
 

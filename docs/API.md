@@ -269,8 +269,8 @@ curl -s -X POST http://localhost:8080/v1/invoices \
 | `establishment`              | string `^\d{3}$`| ✓   | Código establecimiento (3 dígitos)             |
 | `issue_point`                | string `^\d{3}$`| ✓   | Punto de emisión (3 dígitos)                   |
 | `sequence_number`            | string `^\d{9}$`| ✓   | Secuencial (9 dígitos, ej: `000000042`)        |
-| `issue_date`                 | date `YYYY-MM-DD`| ✓  | Fecha de emisión (debe ser hoy en EC)          |
-| `access_key`                 | string          |     | Clave de acceso de 49 dígitos (opcional). Si se envía, Key49 la valida y la usa; si no, la genera automáticamente. |
+| `issue_date`                 | date `YYYY-MM-DD`| ✓  | Fecha de emisión. No puede ser futura ni tener más de `KEY49_MAX_ISSUE_DATE_AGE_DAYS` días de antigüedad (por defecto 3, para sincronización diferida de emisión offline) |
+| `access_key`                 | string          |     | Clave de acceso de 49 dígitos. **Si se envía, se valida y se usa tal cual; si es inválida el request se rechaza con `400`** (nunca se reemplaza por otra). Si no se envía, Key49 la genera al firmar. |
 | `recipient.id_type`          | string          | ✓   | Código tipo identificación (ver catálogo)      |
 | `recipient.id`               | string          | ✓   | RUC, cédula, pasaporte o identificación del exterior del receptor |
 | `recipient.name`             | string          | ✓   | Razón social o nombre del receptor             |

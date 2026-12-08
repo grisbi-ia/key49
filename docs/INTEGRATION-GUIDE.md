@@ -147,14 +147,41 @@ curl -s -X POST https://key49.apx5.com/v1/invoices \
 
 | Escenario | Qué hace Key49 |
 |-----------|---------------|
-| `access_key` **no se envía** | La genera automáticamente en el `SignConsumer` |
-| `access_key` enviada y **válida** (módulo 11 ✓, componentes coinciden con request y RUC del tenant ✓) | La usa tal cual — se devuelve en la respuesta inmediatamente |
-| `access_key` enviada pero **inválida** (dígito incorrecto, fecha no coincide, RUC no coincide, etc.) | Log de warning y **regenera** automáticamente — el cliente recibe la clave correcta cuando el documento llega a `SIGNED` |
+| `access_key` **no se envía** | Key49 la genera al firmar y emite normalmente |
+| `access_key` enviada y **válida** (módulo 11 ✓ y todos los componentes coinciden con el request y el tenant) | Se usa **tal cual** y se devuelve idéntica en la respuesta `202` |
+| `access_key` enviada pero **inválida** | **`400 VALIDATION_ERROR`** con `details[].field = "access_key"` y el motivo en `details[].code`. **Key49 nunca la reemplaza por otra** |
 
+> ⚠️ **Contrato de emisión offline.** Si tu sistema imprime la clave en el ticket antes
+> de enviar (POS que debe seguir vendiendo sin internet), la clave que envíes es la
+> única válida: Key49 la valida y, si no cuadra, **rechaza el comprobante** en lugar de
+> emitirlo con otra clave. Un comprobante nunca se emite con una clave distinta a la
+> que enviaste.
+>
 > ⚠️ La clave debe tener **exactamente 49 dígitos** con módulo 11 correcto como dígito
-> verificador. Si tu sistema genera la clave, asegúrate de que coincida con los datos
-> del request (`establishment`, `issue_point`, `sequence_number`, `issue_date`,
-> ambiente SRI y RUC del tenant).
+> verificador (`11 → 0`, `10 → 1`). Si tu sistema genera la clave, asegúrate de que
+> coincida con los datos del request (`establishment`, `issue_point`,
+> `sequence_number`, `issue_date`, ambiente SRI y RUC del tenant) y con el
+> **tipo de emisión `1`**. El **código numérico de 8 dígitos es libre**: Key49 no lo
+> valida ni lo compara.
+
+**Motivos de rechazo (`details[].code`):**
+
+| Código | Significado |
+|---|---|
+| `FORMAT` | No son 49 dígitos numéricos |
+| `CHECK_DIGIT` | El dígito verificador (módulo 11) no corresponde |
+| `DATE` | La fecha embebida no es la del comprobante |
+| `DOCUMENT_TYPE` | El tipo de comprobante embebido no corresponde |
+| `RUC` | El RUC embebido no es el del emisor |
+| `ENVIRONMENT` | El ambiente embebido no coincide con el del tenant |
+| `ESTABLISHMENT` / `ISSUE_POINT` / `SEQUENCE` | Serie o secuencial embebidos no coinciden |
+| `EMISSION_TYPE` | El tipo de emisión debe ser `1` (normal) |
+
+**Ventana de `issue_date` (sincronización diferida):** la factura puede enviarse con
+horas o incluso días de atraso (corte de internet en el punto de venta). Se acepta
+cualquier fecha entre hoy y `KEY49_MAX_ISSUE_DATE_AGE_DAYS` días atrás (por defecto
+**3**); una fecha futura siempre se rechaza. La fecha embebida en la clave debe ser
+la misma del request.
 
 ### Catálogos de referencia
 

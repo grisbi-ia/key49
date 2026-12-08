@@ -198,6 +198,7 @@ Para desarrollo, los valores por defecto en `application.properties` son suficie
 | `KEY49_SRI_URL_PRODUCTION_RECEPTION`     | (URL cel)                           | URL SOAP recepción (producción)                |
 | `KEY49_SRI_URL_PRODUCTION_AUTHORIZATION` | (URL cel)                           | URL SOAP autorización (producción)             |
 | `KEY49_SRI_MAX_RETRIES`                  | `6`                                 | Máximo de reintentos SRI                       |
+| `KEY49_MAX_ISSUE_DATE_AGE_DAYS`          | `3`                                 | Antigüedad máxima de `issue_date` (emisión offline; `0` = solo hoy) |
 | `KEY49_EMAIL_FROM`                       | `facturacion@key49.ec`              | Email remitente                                |
 | `KEY49_EMAIL_ENABLED`                    | `true`                              | Habilitar envío de emails                      |
 | `KEY49_SMTP_HOST`                        | `localhost`                         | Servidor SMTP                                  |

@@ -1,7 +1,10 @@
 package auracore.key49.api.resource;
 
 import auracore.key49.core.Key49Constants;
+import auracore.key49.core.model.enums.DocumentType;
+import auracore.key49.core.model.enums.SriEnvironment;
 import auracore.key49.core.service.ApiKeyService;
+import auracore.key49.xml.accesskey.AccessKeyGenerator;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
@@ -713,6 +716,111 @@ class InvoiceEndToEndTest {
                 .statusCode(400)
                 .body("error.code", equalTo("VALIDATION_ERROR"))
                 .body("error.details.field", hasItem("license_plate"));
+    }
+
+    // ── 28. Clave de acceso del cliente (emisión offline) ──
+    @Test
+    @Order(28)
+    void shouldHonorClientProvidedAccessKey() throws SQLException {
+        var sequence = "000000300";
+        var clientKey = AccessKeyGenerator.generate(today(), DocumentType.INVOICE, TENANT_RUC,
+                SriEnvironment.TEST, "001", "001", sequence, "12345678");
+
+        var body = buildValidInvoiceRequest(sequence);
+        body.put("access_key", clientKey);
+
+        var documentId = RestAssured.given()
+                .header("Authorization", authHeader())
+                .header("X-Idempotency-Key", "idem-e2e-clientkey-001")
+                .contentType(ContentType.JSON)
+                .body(body)
+                .when()
+                .post("/v1/invoices")
+                .then()
+                .statusCode(202)
+                .body("data.access_key", equalTo(clientKey))
+                .extract()
+                .<String>path("data.id");
+
+        // La clave se persiste tal cual: es la que el POS ya imprimió
+        try (var conn = dataSource.getConnection();
+                var ps = conn.prepareStatement("SELECT access_key FROM " + TENANT_SCHEMA
+                        + ".documents WHERE document_id = ?::uuid")) {
+            ps.setString(1, documentId);
+            try (var rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                assertEquals(clientKey, rs.getString(1));
+            }
+        }
+    }
+
+    @Test
+    @Order(29)
+    void shouldRejectClientAccessKeyWithBadCheckDigit() {
+        var sequence = "000000301";
+        var validKey = AccessKeyGenerator.generate(today(), DocumentType.INVOICE, TENANT_RUC,
+                SriEnvironment.TEST, "001", "001", sequence, "12345678");
+        int last = validKey.charAt(48) - '0';
+        var badKey = validKey.substring(0, 48) + ((last + 1) % 10);
+
+        var body = buildValidInvoiceRequest(sequence);
+        body.put("access_key", badKey);
+
+        RestAssured.given()
+                .header("Authorization", authHeader())
+                .contentType(ContentType.JSON)
+                .body(body)
+                .when()
+                .post("/v1/invoices")
+                .then()
+                .statusCode(400)
+                .body("error.code", equalTo("VALIDATION_ERROR"))
+                .body("error.details.field", hasItem("access_key"))
+                .body("error.details.code", hasItem("CHECK_DIGIT"));
+    }
+
+    @Test
+    @Order(30)
+    void shouldRejectClientAccessKeyForAnotherSequence() {
+        var sequence = "000000302";
+        // Clave calculada para otro secuencial
+        var foreignKey = AccessKeyGenerator.generate(today(), DocumentType.INVOICE, TENANT_RUC,
+                SriEnvironment.TEST, "001", "001", "000000303", "12345678");
+
+        var body = buildValidInvoiceRequest(sequence);
+        body.put("access_key", foreignKey);
+
+        RestAssured.given()
+                .header("Authorization", authHeader())
+                .contentType(ContentType.JSON)
+                .body(body)
+                .when()
+                .post("/v1/invoices")
+                .then()
+                .statusCode(400)
+                .body("error.details.code", hasItem("SEQUENCE"));
+    }
+
+    @Test
+    @Order(31)
+    void shouldRejectClientAccessKeyFromAnotherEnvironment() {
+        var sequence = "000000304";
+        // Clave de producción enviada a un tenant de pruebas
+        var productionKey = AccessKeyGenerator.generate(today(), DocumentType.INVOICE, TENANT_RUC,
+                SriEnvironment.PRODUCTION, "001", "001", sequence, "12345678");
+
+        var body = buildValidInvoiceRequest(sequence);
+        body.put("access_key", productionKey);
+
+        RestAssured.given()
+                .header("Authorization", authHeader())
+                .contentType(ContentType.JSON)
+                .body(body)
+                .when()
+                .post("/v1/invoices")
+                .then()
+                .statusCode(400)
+                .body("error.details.code", hasItem("ENVIRONMENT"));
     }
 
     private Map<String, Object> buildValidInvoiceRequest(String sequenceNumber) {

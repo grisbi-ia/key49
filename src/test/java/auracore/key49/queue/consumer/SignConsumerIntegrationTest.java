@@ -23,7 +23,10 @@ import org.junit.jupiter.api.TestMethodOrder;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import auracore.key49.core.Key49Constants;
+import auracore.key49.core.model.enums.DocumentType;
+import auracore.key49.core.model.enums.SriEnvironment;
 import auracore.key49.queue.event.DocumentEvent;
+import auracore.key49.xml.accesskey.AccessKeyGenerator;
 import auracore.key49.signer.CertificateEncryptor;
 import io.quarkus.test.junit.QuarkusTest;
 import io.vertx.core.json.JsonObject;
@@ -59,6 +62,9 @@ class SignConsumerIntegrationTest {
     private UUID docIdForSign;
     private UUID docIdAlreadySigned;
     private UUID docIdNoCert;
+    private UUID docIdWithClientKey;
+    private UUID docIdWithBadClientKey;
+    private String clientAccessKey;
 
     @BeforeAll
     void setup() throws Exception {
@@ -109,6 +115,21 @@ class SignConsumerIntegrationTest {
             // 4. Insertar documento ya firmado (para verificar skip)
             docIdAlreadySigned = UUID.randomUUID();
             insertDocument(conn, docIdAlreadySigned, "SIGNED", "000000002", buildInvoicePayload());
+
+            // 5. Documento con clave del cliente válida (emisión offline)
+            docIdWithClientKey = UUID.randomUUID();
+            clientAccessKey = AccessKeyGenerator.generate(LocalDate.now(Key49Constants.EC_ZONE),
+                    DocumentType.INVOICE, TENANT_RUC, SriEnvironment.TEST, "001", "001",
+                    "000000003", "12345678");
+            insertDocument(conn, docIdWithClientKey, "CREATED", "000000003", buildInvoicePayload(),
+                    clientAccessKey);
+
+            // 6. Documento con clave del cliente inválida (DV alterado)
+            docIdWithBadClientKey = UUID.randomUUID();
+            int lastDigit = clientAccessKey.charAt(48) - '0';
+            var badKey = clientAccessKey.substring(0, 48) + ((lastDigit + 1) % 10);
+            insertDocument(conn, docIdWithBadClientKey, "CREATED", "000000004", buildInvoicePayload(),
+                    badKey);
         }
     }
 
@@ -193,6 +214,59 @@ class SignConsumerIntegrationTest {
         signConsumer.process(json);
     }
 
+    @Test
+    @Order(5)
+    @DisplayName("usa la clave del cliente tal cual (emisión offline)")
+    void shouldUseClientProvidedAccessKey() throws SQLException {
+        signConsumer.process(toJson(DocumentEvent.of(docIdWithClientKey, TENANT_SCHEMA, "doc.sign")));
+
+        try (var conn = dataSource.getConnection(); var ps = conn.prepareStatement(
+                "SELECT status, access_key FROM %s.documents WHERE document_id = ?::uuid"
+                        .formatted(TENANT_SCHEMA))) {
+            ps.setString(1, docIdWithClientKey.toString());
+            try (var rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                assertEquals("SIGNED", rs.getString("status"));
+                assertEquals(clientAccessKey, rs.getString("access_key"),
+                        "Key49 no debe reemplazar la clave enviada por el cliente");
+            }
+        }
+    }
+
+    @Test
+    @Order(6)
+    @DisplayName("clave del cliente inválida → FAILED, sin regenerar la clave")
+    void shouldFailWhenClientAccessKeyIsInvalid() throws SQLException {
+        signConsumer.process(toJson(DocumentEvent.of(docIdWithBadClientKey, TENANT_SCHEMA, "doc.sign")));
+
+        try (var conn = dataSource.getConnection(); var ps = conn.prepareStatement(
+                "SELECT status, access_key, last_error_code, last_error_message FROM %s.documents WHERE document_id = ?::uuid"
+                        .formatted(TENANT_SCHEMA))) {
+            ps.setString(1, docIdWithBadClientKey.toString());
+            try (var rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                assertEquals("FAILED", rs.getString("status"));
+                assertEquals("AK_INVALID", rs.getString("last_error_code"));
+                assertNotNull(rs.getString("last_error_message"));
+                assertTrue(rs.getString("last_error_message").contains("CHECK_DIGIT"));
+                assertTrue(rs.getString("access_key").endsWith(
+                                ((clientAccessKey.charAt(48) - '0' + 1) % 10) + ""),
+                        "La clave original del cliente no debe ser sustituida");
+            }
+        }
+
+        // No debe haberse encolado el envío al SRI
+        try (var conn = dataSource.getConnection(); var ps = conn.prepareStatement(
+                "SELECT count(*) FROM %s.outbox WHERE aggregate_id = ?::uuid"
+                        .formatted(TENANT_SCHEMA))) {
+            ps.setString(1, docIdWithBadClientKey.toString());
+            try (var rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                assertEquals(0, rs.getInt(1), "No debe emitirse doc.send");
+            }
+        }
+    }
+
     // ── Helpers ──
     private JsonObject toJson(DocumentEvent event) {
         return new JsonObject()
@@ -205,19 +279,25 @@ class SignConsumerIntegrationTest {
 
     private void insertDocument(java.sql.Connection conn, UUID docId, String status,
             String seqNum, String payload) throws SQLException {
+        insertDocument(conn, docId, status, seqNum, payload, null);
+    }
+
+    private void insertDocument(java.sql.Connection conn, UUID docId, String status,
+            String seqNum, String payload, String accessKey) throws SQLException {
         try (var ps = conn.prepareStatement("""
                 INSERT INTO %s.documents (document_id, document_type, establishment, issue_point,
                     sequence_number, recipient_id_type, recipient_id, recipient_name, recipient_email,
                     issue_date, status, request_payload, subtotal_before_tax, total_discount, tip,
-                    total_amount, vat_amount, created_at, updated_at)
+                    total_amount, vat_amount, access_key, created_at, updated_at)
                 VALUES (?::uuid, '01', '001', '001', ?, '04', '1790016919001', 'Empresa S.A.',
-                    'test@test.com', ?, ?, ?::jsonb, 50.00, 0.00, 0.00, 57.50, 7.50, now(), now())
+                    'test@test.com', ?, ?, ?::jsonb, 50.00, 0.00, 0.00, 57.50, 7.50, ?, now(), now())
                 """.formatted(TENANT_SCHEMA))) {
             ps.setString(1, docId.toString());
             ps.setString(2, seqNum);
             ps.setObject(3, LocalDate.now(Key49Constants.EC_ZONE));
             ps.setString(4, status);
             ps.setString(5, payload);
+            ps.setString(6, accessKey);
             ps.executeUpdate();
         }
     }

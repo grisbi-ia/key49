@@ -150,6 +150,152 @@ class AccessKeyGeneratorTest {
     }
 
     @Nested
+    class RejectionReasons {
+
+        private String validKey() {
+            return AccessKeyGenerator.generate(TODAY, DocumentType.INVOICE, VALID_RUC,
+                    SriEnvironment.TEST, ESTABLISHMENT, ISSUE_POINT, SEQUENCE, NUMERIC_CODE);
+        }
+
+        private AccessKeyGenerator.AccessKeyRejection validate(String key) {
+            return AccessKeyGenerator.validate(key, TODAY, DocumentType.INVOICE, VALID_RUC,
+                    SriEnvironment.TEST, ESTABLISHMENT, ISSUE_POINT, SEQUENCE);
+        }
+
+        @Test
+        void validKeyIsAccepted() {
+            assertEquals(AccessKeyGenerator.AccessKeyRejection.NONE, validate(validKey()));
+        }
+
+        @Test
+        void formatRejected() {
+            assertEquals(AccessKeyGenerator.AccessKeyRejection.FORMAT, validate(null));
+            assertEquals(AccessKeyGenerator.AccessKeyRejection.FORMAT, validate("123"));
+            assertEquals(AccessKeyGenerator.AccessKeyRejection.FORMAT,
+                    validate("abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvw"));
+        }
+
+        @Test
+        void checkDigitRejected() {
+            var key = validKey();
+            int last = key.charAt(48) - '0';
+            var tampered = key.substring(0, 48) + ((last + 1) % 10);
+
+            assertEquals(AccessKeyGenerator.AccessKeyRejection.CHECK_DIGIT, validate(tampered));
+        }
+
+        @Test
+        void dateRejected() {
+            // La clave fue generada con la fecha de hoy: validada contra ayer no cuadra
+            assertEquals(AccessKeyGenerator.AccessKeyRejection.DATE,
+                    AccessKeyGenerator.validate(validKey(), TODAY.minusDays(1), DocumentType.INVOICE,
+                            VALID_RUC, SriEnvironment.TEST, ESTABLISHMENT, ISSUE_POINT, SEQUENCE));
+            assertEquals(AccessKeyGenerator.AccessKeyRejection.DATE,
+                    AccessKeyGenerator.validate(validKey(), null, DocumentType.INVOICE,
+                            VALID_RUC, SriEnvironment.TEST, ESTABLISHMENT, ISSUE_POINT, SEQUENCE));
+        }
+
+        @Test
+        void documentTypeRejected() {
+            assertEquals(AccessKeyGenerator.AccessKeyRejection.DOCUMENT_TYPE,
+                    AccessKeyGenerator.validate(validKey(), TODAY, DocumentType.CREDIT_NOTE,
+                            VALID_RUC, SriEnvironment.TEST, ESTABLISHMENT, ISSUE_POINT, SEQUENCE));
+        }
+
+        @Test
+        void rucRejected() {
+            assertEquals(AccessKeyGenerator.AccessKeyRejection.RUC,
+                    AccessKeyGenerator.validate(validKey(), TODAY, DocumentType.INVOICE,
+                            "0993230839001", SriEnvironment.TEST, ESTABLISHMENT, ISSUE_POINT, SEQUENCE));
+        }
+
+        @Test
+        void environmentRejected() {
+            // Clave generada en pruebas enviada a un tenant de producción
+            assertEquals(AccessKeyGenerator.AccessKeyRejection.ENVIRONMENT,
+                    AccessKeyGenerator.validate(validKey(), TODAY, DocumentType.INVOICE,
+                            VALID_RUC, SriEnvironment.PRODUCTION, ESTABLISHMENT, ISSUE_POINT, SEQUENCE));
+        }
+
+        @Test
+        void establishmentRejected() {
+            assertEquals(AccessKeyGenerator.AccessKeyRejection.ESTABLISHMENT,
+                    AccessKeyGenerator.validate(validKey(), TODAY, DocumentType.INVOICE,
+                            VALID_RUC, SriEnvironment.TEST, "002", ISSUE_POINT, SEQUENCE));
+        }
+
+        @Test
+        void issuePointRejected() {
+            assertEquals(AccessKeyGenerator.AccessKeyRejection.ISSUE_POINT,
+                    AccessKeyGenerator.validate(validKey(), TODAY, DocumentType.INVOICE,
+                            VALID_RUC, SriEnvironment.TEST, ESTABLISHMENT, "002", SEQUENCE));
+        }
+
+        @Test
+        void sequenceRejected() {
+            assertEquals(AccessKeyGenerator.AccessKeyRejection.SEQUENCE,
+                    AccessKeyGenerator.validate(validKey(), TODAY, DocumentType.INVOICE,
+                            VALID_RUC, SriEnvironment.TEST, ESTABLISHMENT, ISSUE_POINT, "000000002"));
+        }
+
+        @Test
+        void emissionTypeRejected() {
+            // Forzamos tipo de emisión 2 (contingencia) en los 48 dígitos y recalculamos el DV
+            var key = validKey();
+            var base = key.substring(0, 47) + "2";
+            var withContingency = base + base48CheckDigit(base);
+
+            assertEquals(AccessKeyGenerator.AccessKeyRejection.EMISSION_TYPE,
+                    validate(withContingency));
+        }
+
+        private int base48CheckDigit(String base48) {
+            int[] weights = {2, 3, 4, 5, 6, 7};
+            int sum = 0;
+            for (int i = base48.length() - 1, w = 0; i >= 0; i--, w++) {
+                sum += (base48.charAt(i) - '0') * weights[w % 6];
+            }
+            int check = 11 - (sum % 11);
+            if (check == 11) return 0;
+            if (check == 10) return 1;
+            return check;
+        }
+    }
+
+    @Nested
+    class KnownSriVectors {
+
+        @Test
+        void realKeysFromProductionValidate() {
+            // Claves reales autorizadas por el SRI (tenant NEOGUAYAS). Verifican la
+            // regla del dígito verificador 11→0 / 10→1, incluida la rama 10→1.
+            assertTrue(AccessKeyGenerator.isValid("0712202601099323083900120022020000000022953697416"));
+            assertTrue(AccessKeyGenerator.isValid("0712202601099323083900120022020000000321332722619"));
+            assertTrue(AccessKeyGenerator.isValid("0812202601099323083900120022020000001887202826211"));
+            assertTrue(AccessKeyGenerator.isValid("0712202601099323083900120022020000000622258329111"));
+        }
+
+        @Test
+        void clientKeyWithCheckDigitZeroInsteadOfOneIsRejected() {
+            // Bug del POS: cuando 11 - resto = 10 emitía 0 en lugar de 1
+            assertFalse(AccessKeyGenerator.isValid("0712202601099323083900120022020000000023695657010"));
+
+            assertEquals(AccessKeyGenerator.AccessKeyRejection.CHECK_DIGIT,
+                    AccessKeyGenerator.validate("0712202601099323083900120022020000000023695657010",
+                            LocalDate.of(2026, 12, 7), DocumentType.INVOICE, "0993230839001",
+                            SriEnvironment.PRODUCTION, "002", "202", "000000002"));
+        }
+
+        @Test
+        void clientKeyWithValidCheckDigitPassesAllComponents() {
+            assertEquals(AccessKeyGenerator.AccessKeyRejection.NONE,
+                    AccessKeyGenerator.validate("0712202601099323083900120022020000000326979866614",
+                            LocalDate.of(2026, 12, 7), DocumentType.INVOICE, "0993230839001",
+                            SriEnvironment.PRODUCTION, "002", "202", "000000032"));
+        }
+    }
+
+    @Nested
     class Validation {
 
         @Test
@@ -284,12 +430,15 @@ class AccessKeyGeneratorTest {
         }
 
         @Test
-        void shouldRejectIssueDateNotToday() {
+        void shouldAllowPastIssueDateForOfflineEmission() {
+            // Emisión offline: el POS imprime y sincroniza después; la fecha del
+            // comprobante puede ser anterior a hoy. La ventana la valida la API.
             var yesterday = TODAY.minusDays(1);
-            var ex = assertThrows(IllegalArgumentException.class, () ->
-                    AccessKeyGenerator.generate(yesterday, DocumentType.INVOICE, VALID_RUC,
-                            SriEnvironment.TEST, ESTABLISHMENT, ISSUE_POINT, SEQUENCE));
-            assertTrue(ex.getMessage().contains("today"));
+            var key = AccessKeyGenerator.generate(yesterday, DocumentType.INVOICE, VALID_RUC,
+                    SriEnvironment.TEST, ESTABLISHMENT, ISSUE_POINT, SEQUENCE);
+
+            assertEquals(yesterday.format(DateTimeFormatter.ofPattern("ddMMyyyy")), key.substring(0, 8));
+            assertTrue(AccessKeyGenerator.isValid(key));
         }
 
         @Test
