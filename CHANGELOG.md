@@ -7,6 +7,25 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+## [0.32.2] - 2026-12-08
+
+### Corregido
+
+- **La clave de acceso enviada por el cliente nunca se guardaba al crear la factura** (crítico para emisión offline): `InvoiceService.persistNewDocument` no asignaba `doc.accessKey`, por lo que el documento se insertaba con `access_key = NULL` y `SignConsumer` generaba una clave nueva al firmar. La clave del cliente solo se respetaba en el camino de reciclado (reenvío de un documento `REJECTED`/`FAILED`), lo que explica que en producción se hayan reemplazado **41.667 de 41.700** claves enviadas por NEOGUAYAS/PAUTE (solo las 30 recicladas conservaron la del cliente). Con el POS imprimiendo la clave en el ticket, el comprobante autorizado quedaba con una clave distinta a la impresa.
+- **`SignConsumer` regeneraba en silencio una clave inválida**: ahora, si el documento trae clave del cliente, se valida y, si no cuadra, el documento pasa a `FAILED` con `last_error_code = AK_INVALID` y el motivo (`CHECK_DIGIT`, `SEQUENCE`, ...). **Key49 no emite nunca un comprobante con una clave distinta a la enviada.**
+- **`recycleDocument` sobrescribía la clave** (incluso con `null`) al reenviar un documento fallido: ahora conserva la clave registrada si el reenvío no la trae y deja traza (`WARN`) si llega una distinta.
+
+### Agregado
+
+- **Validación de la `access_key` del cliente en la creación** (`InvoiceService.validateClientAccessKey`): se contrasta con el RUC, ambiente, fecha, tipo de comprobante, establecimiento, punto de emisión, secuencial y tipo de emisión `1` del tenant. Si no coincide, el request se rechaza con `400 VALIDATION_ERROR`, `details[].field = "access_key"` y `details[].code` con el motivo. Antes se aceptaba cualquier clave y se decidía al firmar.
+- `AccessKeyGenerator.validate(...)` devuelve el motivo del rechazo (`AccessKeyRejection`: `FORMAT`, `CHECK_DIGIT`, `DATE`, `DOCUMENT_TYPE`, `RUC`, `ENVIRONMENT`, `ESTABLISHMENT`, `ISSUE_POINT`, `SEQUENCE`, `EMISSION_TYPE`). `validateAgainst(...)` se conserva delegando en el nuevo método.
+- **Ventana de `issue_date` para sincronización diferida** (`KEY49_MAX_ISSUE_DATE_AGE_DAYS`, default `3`, `0` = solo hoy): la emisión offline puede enviarse con horas o días de atraso (corte de internet en el punto de venta). Se sigue rechazando cualquier fecha futura. Aplica también al envío de XML crudo (`RawDocumentService`).
+
+### Cambio de comportamiento ⚠️
+
+- **Un cliente que envíe una `access_key` inválida ahora recibe `400`** en lugar de que Key49 emita el comprobante con una clave regenerada. Es el comportamiento acordado con el equipo de Powerfin POS GAS (emisión offline). Los clientes que **no** envían `access_key` no ven ningún cambio: Key49 la genera como siempre.
+- Antes de este release, una `access_key` inválida enviada por un POS con el bug del dígito verificador (`11 − resto = 10` → emitía `0` en lugar de `1`) se silenciaba; ahora se rechaza explícitamente. El POS debe corregir ese cálculo antes de operar contra este release.
+
 ## [0.32.1] - 2026-12-02
 
 ### Agregado
